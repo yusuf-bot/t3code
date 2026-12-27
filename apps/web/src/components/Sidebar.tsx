@@ -260,6 +260,7 @@ import { blockConfirmationShortcut, isInsideKeybindingCapture } from "../shortcu
 import { Button } from "./ui/button";
 import { SharedTooltipTrigger } from "./ui/shared-tooltip";
 import { SidebarContent, SidebarGroup, useSidebarMobile } from "./ui/sidebar";
+import { FloatingPluginWidgets, SidebarBots } from "./sidebar/SidebarExtensions";
 import {
   joinableGroups,
   openThreadGroupDialog,
@@ -3784,7 +3785,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   return (
     <SidebarFolderDrop>
       <SidebarChromeHeader isElectron={isElectron} />
-      <SidebarContent
+      <div className="flex min-h-0 flex-1 flex-row overflow-hidden">
+        <SidebarLeftRail />
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+          <SidebarBots />
+          <SidebarContent
         ref={sidebarContentRef}
         className={cn(
           "min-h-full",
@@ -4506,8 +4511,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             </DndContext>
           ) : null}
         </SidebarGroup>
-      </SidebarContent>
-      <SidebarChromeFooter isElectron={isElectron} />
+          </SidebarContent>
+        </div>
+      </div>
+      <FloatingPluginWidgets />
     </SidebarFolderDrop>
   );
 }

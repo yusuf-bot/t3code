@@ -4,6 +4,8 @@ import {
   ChartNoAxesColumnIcon,
   SettingsIcon,
   GiftIcon,
+  MessageSquareIcon,
+  PuzzleIcon,
 } from "lucide-react";
 import type { ReactNode } from "react";
 import { T, useGT } from "gt-react";
@@ -284,6 +286,11 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
     void navigate({ to: "/usage" });
   };
 
+  const handlePluginsClick = () => {
+    closeMobileSidebar();
+    void navigate({ to: "/plugins" });
+  };
+
   const handleWrappedClick = () => {
     closeMobileSidebar();
     void navigate({ to: "/wrapped" });
@@ -345,6 +352,11 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
             />
           ) : null}
           <SidebarUtilityItem
+            icon={<PuzzleIcon />}
+            label={gt`Plugins & Themes`}
+            onClick={handlePluginsClick}
+          />
+          <SidebarUtilityItem
             icon={
               <>
                 <GiftIcon />
@@ -363,7 +375,6 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
       )}
       <SidebarThreadUndoNotice />
       <SidebarHostPressureWarning />
-      <SidebarUpdatePill />
     </SidebarMenu>
   );
 });
@@ -380,9 +391,166 @@ export const SidebarChromeFooter = memo(function SidebarChromeFooter({
         <SidebarProviderUpdatePill />
         <SidebarUpdateArchitectureWarning />
       </div>
+      <div className="mb-1 flex items-center justify-start px-0.5 empty:hidden">
+        <SidebarUpdatePill />
+      </div>
       <div className={cn(isElectron && "drag-region")}>
         <SidebarUtilityMenu />
       </div>
     </SidebarFooter>
+  );
+});
+
+
+/** Slim vertical left icon rail (replaces the bottom utility bar, matching the Neutral Flat skin). */
+export const SidebarLeftRail = memo(function SidebarLeftRail() {
+  const navigate = useNavigate();
+  const navigateToMainApp = useNavigateToMainApp();
+  const gt = useGT();
+  const { isMobile, setOpenMobile } = useSidebarMobile();
+  const pathname = useLocation({ select: (location) => location.pathname });
+  const hasMcpFailures = useAtomValue(hasMcpFailuresAtom);
+  const isWrappedUnopened = useWrappedUnopened();
+  const pullRequestsSupported = usePullRequestsSupported();
+  const issuesSupported = useIssuesSupported();
+  const [hiddenEntries] = useHiddenNavigationEntries();
+
+  const closeMobileSidebar = () => {
+    if (isMobile) setOpenMobile(false);
+  };
+
+  const isPlugins = pathname.startsWith("/plugins");
+  const isPullRequests = pathname.startsWith("/pull-requests");
+  const isIssues = pathname.startsWith("/issues");
+  const isUsage = pathname.startsWith("/usage");
+  const isWrapped = pathname.startsWith("/wrapped");
+  const isSettings = pathname.startsWith("/settings");
+  const isThreads = !isPlugins && !isPullRequests && !isIssues && !isUsage && !isWrapped && !isSettings;
+
+  const railBtn = (active: boolean) =>
+    cn(
+      "relative flex size-8 cursor-pointer items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-foreground [&>svg]:size-4",
+      active && "bg-sidebar-accent text-foreground shadow-2xs",
+    );
+
+  return (
+    <aside
+      aria-label="Workspace navigation"
+      className="flex w-11 shrink-0 flex-col items-center border-r border-sidebar-border/60 py-2 select-none"
+    >
+      <div className="flex flex-col items-center gap-1">
+        <button
+          type="button"
+          className={railBtn(isThreads)}
+          title={gt`Threads`}
+          onClick={() => {
+            closeMobileSidebar();
+            if (!isThreads) void navigateToMainApp();
+          }}
+        >
+          <MessageSquareIcon />
+        </button>
+
+        {pullRequestsSupported && !hiddenEntries.includes("pullRequests") ? (
+          <button
+            type="button"
+            className={railBtn(isPullRequests)}
+            title={gt`Pull requests`}
+            onClick={() => {
+              closeMobileSidebar();
+              void navigate({ to: "/pull-requests", search: readPullRequestListPreferences() });
+            }}
+          >
+            <PullRequestGlyph.pullRequest />
+          </button>
+        ) : null}
+
+        {issuesSupported && !hiddenEntries.includes("issues") ? (
+          <button
+            type="button"
+            className={railBtn(isIssues)}
+            title={gt({ context: "sidebar link to the list of issues" })`Issues`}
+            onClick={() => {
+              closeMobileSidebar();
+              void navigate({ to: "/issues", search: readIssueListPreferences() });
+            }}
+          >
+            <IssueGlyph.issue />
+          </button>
+        ) : null}
+
+        {!hiddenEntries.includes("usage") ? (
+          <button
+            type="button"
+            className={railBtn(isUsage)}
+            title={gt`Usage`}
+            onClick={() => {
+              closeMobileSidebar();
+              void navigate({ to: "/usage" });
+            }}
+          >
+            <ChartNoAxesColumnIcon />
+          </button>
+        ) : null}
+
+        <button
+          type="button"
+          className={railBtn(isPlugins)}
+          title={gt`Plugins & Themes`}
+          onClick={() => {
+            closeMobileSidebar();
+            if (isPlugins) {
+              void navigateToMainApp();
+            } else {
+              void navigate({ to: "/plugins" });
+            }
+          }}
+        >
+          <PuzzleIcon />
+        </button>
+
+        <button
+          type="button"
+          className={railBtn(isWrapped)}
+          title={gt`Wrapped 2026`}
+          onClick={() => {
+            closeMobileSidebar();
+            void navigate({ to: "/wrapped" });
+          }}
+        >
+          <GiftIcon />
+          {isWrappedUnopened ? (
+            <span
+              aria-hidden
+              className="absolute right-1.5 top-1.5 size-1.5 rounded-full bg-primary ring-2 ring-sidebar"
+            />
+          ) : null}
+        </button>
+      </div>
+
+      {/* Bottom of slim rail: Upgrade/Update arrow directly ABOVE Settings */}
+      <div className="mt-auto flex flex-col items-center gap-1.5 pt-2">
+        <SidebarThreadUndoNotice />
+        <SidebarHostPressureWarning />
+        <SidebarUpdatePill />
+        <button
+          type="button"
+          className={railBtn(isSettings)}
+          title={gt`Settings`}
+          onClick={() => {
+            closeMobileSidebar();
+            void navigate({ to: "/settings" });
+          }}
+        >
+          <SettingsIcon />
+          {hasMcpFailures ? (
+            <span
+              aria-hidden
+              className="absolute right-1.5 top-1.5 size-1.5 rounded-full bg-warning ring-2 ring-sidebar"
+            />
+          ) : null}
+        </button>
+      </div>
+    </aside>
   );
 });
