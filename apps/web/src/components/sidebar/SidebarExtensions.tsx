@@ -31,6 +31,9 @@ import {
 import { memo, useCallback, useEffect, useRef, useState, type ComponentType } from "react";
 import { createPortal } from "react-dom";
 
+import { useAtomValue } from "@effect/atom-react";
+import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { isThreadWorking } from "@t3tools/client-runtime/state/thread-inbox";
 import { useNavigate } from "@tanstack/react-router";
 import {
   BUILT_IN_THEMES,
@@ -41,7 +44,11 @@ import {
 } from "@t3tools/shared/themePalettes";
 import { resolvePrimaryEnvironmentHttpUrl } from "../../environments/primary";
 import { useHandleNewThread } from "../../hooks/useHandleNewThread";
+import { useComposerDraftStore } from "../../composerDraftStore";
 import { resolveThreadActionProjectRef } from "../../lib/chatThreadActions";
+import { environmentThreadShells } from "../../state/threads";
+import { buildThreadRouteParams } from "../../threadRoutes";
+import type { DraftId } from "../../composerDraftStore";
 import { setAppearanceMode, setTheme } from "../../hooks/useTheme";
 import { getThemeDefinition, installCustomTheme, updateCustomTheme } from "../../themePalette";
 import { SidebarInset } from "../ui/sidebar";
@@ -97,6 +104,9 @@ interface ExtensionBot {
   reports: string;
   soul: string;
   memory: string;
+  threadId?: string;
+  draftId?: string;
+  environmentId?: string;
 }
 
 interface OrcaBotTemplate {
@@ -793,12 +803,57 @@ function readLocalExtensions(): LocalExtensionsData {
   });
 }
 
+const EXTENSIONS_CHANGED_EVENT = "t3:extensions-changed";
+
 function writeLocalExtensions(data: LocalExtensionsData): void {
   try {
     window.localStorage.setItem(LOCAL_EXTENSIONS_KEY, JSON.stringify(data));
+    window.dispatchEvent(new Event(EXTENSIONS_CHANGED_EVENT));
   } catch {
     // Ignore storage failures.
   }
+}
+
+function readBotThreadIdSet(): ReadonlySet<string> {
+  const data = readLocalExtensions();
+  const ids = new Set<string>();
+  for (const bot of data.bots) {
+    if (bot.threadId) ids.add(bot.threadId);
+  }
+  return ids;
+}
+
+/** Reactive set of thread IDs owned by bots, hidden from the normal project list. */
+export function useBotThreadIds(): ReadonlySet<string> {
+  const [ids, setIds] = useState<ReadonlySet<string>>(() => readBotThreadIdSet());
+  useEffect(() => {
+    const sync = () => setIds(readBotThreadIdSet());
+    window.addEventListener(EXTENSIONS_CHANGED_EVENT, sync);
+    window.addEventListener("storage", sync);
+    return () => {
+      window.removeEventListener(EXTENSIONS_CHANGED_EVENT, sync);
+      window.removeEventListener("storage", sync);
+    };
+  }, []);
+  return ids;
+}
+
+function bindBotThread(
+  botId: string,
+  binding: { threadId: string; draftId: string; environmentId: string },
+): void {
+  const data = readLocalExtensions();
+  data.bots = data.bots.map((bot) =>
+    bot.id === botId
+      ? {
+          ...bot,
+          threadId: binding.threadId,
+          draftId: binding.draftId,
+          environmentId: binding.environmentId,
+        }
+      : bot,
+  );
+  writeLocalExtensions(data);
 }
 
 function buildLocalState(
@@ -888,6 +943,9 @@ function botFromPayload(
     reports: stringField(payload, "reports", base?.reports ?? ""),
     soul: stringField(payload, "soul", base?.soul ?? ""),
     memory: stringField(payload, "memory", base?.memory ?? ""),
+    ...(base?.threadId ? { threadId: base.threadId } : {}),
+    ...(base?.draftId ? { draftId: base.draftId } : {}),
+    ...(base?.environmentId ? { environmentId: base.environmentId } : {}),
   };
 }
 
@@ -1321,6 +1379,11 @@ export const FloatingPluginWidgets = memo(function FloatingPluginWidgets() {
 export const SidebarBots = memo(function SidebarBots() {
   const { state, busyId, fetchState, mutate } = useExtensionsState();
   const newThreadContext = useHandleNewThread();
+  const navigate = useNavigate();
+  const threadShells = useAtomValue(environmentThreadShells.threadShellsAtom);
+  const threadById = new Map<string, (typeof threadShells)[number]>(
+    threadShells.map((t) => [t.id, t]),
+  );
   const [open, setOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
   const [botCat, setBotCat] = useState("all");
@@ -1440,7 +1503,29 @@ export const SidebarBots = memo(function SidebarBots() {
     resetBotForm();
   };
 
-  const startBotChat = (bot: ExtensionBot) => {
+  const startBotChat = async (bot: ExtensionBot) => {
+    // 1. Reuse the bot's existing server thread if it exists.
+    if (bot.threadId) {
+      const existing = threadById.get(bot.threadId);
+      if (existing) {
+        setOpen(false);
+        void navigate({
+          to: "/$environmentId/$threadId",
+          params: buildThreadRouteParams(scopeThreadRef(existing.environmentId, existing.id)),
+        });
+        return;
+      }
+    }
+    // 2. Reuse the bot's unsent draft if it still exists.
+    if (bot.draftId && useComposerDraftStore.getState().getDraftSession(bot.draftId as DraftId)) {
+      setOpen(false);
+      void navigate({
+        to: "/draft/$draftId",
+        params: { draftId: bot.draftId as DraftId },
+      });
+      return;
+    }
+    // 3. Otherwise create the bot's single dedicated thread and bind it.
     const projectRef = resolveThreadActionProjectRef({
       ...newThreadContext,
       activeThread: newThreadContext.activeThread ?? undefined,
@@ -1450,9 +1535,17 @@ export const SidebarBots = memo(function SidebarBots() {
       return;
     }
     setOpen(false);
-    void newThreadContext.handleNewThread(projectRef, {
+    const created = await newThreadContext.handleNewThread(projectRef, {
       prompt: buildBotPrompt(bot),
     });
+    if (created) {
+      bindBotThread(bot.id, {
+        threadId: created.threadId,
+        draftId: created.draftId,
+        environmentId: projectRef.environmentId,
+      });
+      void fetchState();
+    }
   };
 
   const bots = state?.bots ?? [];
@@ -1518,22 +1611,22 @@ export const SidebarBots = memo(function SidebarBots() {
       {!collapsed ? (
         <div className="flex flex-nowrap gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {bots.map((bot) => {
-            const dotClass =
-              bot.status === "working"
-                ? "bg-warning animate-pulse"
-                : bot.status === "responded"
+            const boundThread = bot.threadId ? threadById.get(bot.threadId) : undefined;
+            const working = boundThread ? isThreadWorking(boundThread) : false;
+            const dotClass = working
+              ? "bg-warning animate-pulse"
+              : !bot.enabled
+                ? "bg-muted-foreground/30"
+                : boundThread
                   ? "bg-success"
-                  : bot.enabled
-                    ? "bg-success/80"
-                    : "bg-muted-foreground/30";
-            const statusTitle =
-              bot.status === "working"
-                ? "Working"
-                : bot.status === "responded"
+                  : "bg-success/70";
+            const statusTitle = working
+              ? "Working"
+              : !bot.enabled
+                ? "Paused"
+                : boundThread
                   ? "Responded"
-                  : bot.enabled
-                    ? "Active"
-                    : "Paused";
+                  : "Ready";
             return (
               <div
                 key={bot.id}
@@ -1541,7 +1634,7 @@ export const SidebarBots = memo(function SidebarBots() {
               >
                 <button
                   type="button"
-                  onClick={() => startBotChat(bot)}
+                  onClick={() => void startBotChat(bot)}
                   className="flex w-full cursor-pointer flex-col items-center gap-1 text-center"
                   title={`Chat with ${bot.name} (${statusTitle})`}
                 >
@@ -1786,7 +1879,7 @@ export const SidebarBots = memo(function SidebarBots() {
                               <div className="flex items-center gap-1">
                                 <button
                                   type="button"
-                                  onClick={() => startBotChat(bot)}
+                                  onClick={() => void startBotChat(bot)}
                                   className="cursor-pointer rounded border border-border p-1 hover:bg-accent"
                                   title={`Chat with ${bot.name}`}
                                 >
