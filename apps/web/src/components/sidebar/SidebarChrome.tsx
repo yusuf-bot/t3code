@@ -1,3 +1,4 @@
+/* oxlint-disable t3code/no-native-title-tooltip, t3code/no-untranslated-copy -- Slim left rail uses native title tooltips and English-only labels. */
 import {
   ArrowLeftIcon,
   ArrowRightIcon,
@@ -401,7 +402,6 @@ export const SidebarChromeFooter = memo(function SidebarChromeFooter({
   );
 });
 
-
 /** Slim vertical left icon rail (replaces the bottom utility bar, matching the Neutral Flat skin). */
 export const SidebarLeftRail = memo(function SidebarLeftRail() {
   const navigate = useNavigate();
@@ -425,12 +425,13 @@ export const SidebarLeftRail = memo(function SidebarLeftRail() {
   const isUsage = pathname.startsWith("/usage");
   const isWrapped = pathname.startsWith("/wrapped");
   const isSettings = pathname.startsWith("/settings");
-  const isThreads = !isPlugins && !isPullRequests && !isIssues && !isUsage && !isWrapped && !isSettings;
+  const isThreads =
+    !isPlugins && !isPullRequests && !isIssues && !isUsage && !isWrapped && !isSettings;
 
   const railBtn = (active: boolean) =>
     cn(
-      "relative flex size-8 cursor-pointer items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-foreground [&>svg]:size-4",
-      active && "bg-sidebar-accent text-foreground shadow-2xs",
+      "relative flex size-8 cursor-pointer items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-sidebar-row-hover hover:text-foreground [&>svg]:size-4",
+      active && "bg-sidebar-row-active text-foreground shadow-2xs",
     );
 
   return (

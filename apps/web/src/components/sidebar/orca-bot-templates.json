@@ -9,9 +9,7 @@
     "watches": "Pull requests waiting on your review, in the repos you pick",
     "does": "Reviews each one and lists risky changes and missing tests, with file and line.",
     "reports": "Here, when a review is requested",
-    "connectors": [
-      "github"
-    ],
+    "connectors": ["github"],
     "schedules": [],
     "events": [
       {
@@ -22,9 +20,7 @@
         "prompt": "A pull request is waiting on my owner’s review. Review it with the pr-review-checklist skill and post the findings here, with file and line. Don’t comment on GitHub unless my owner said I can."
       }
     ],
-    "skills": [
-      "pr-review-checklist"
-    ],
+    "skills": ["pr-review-checklist"],
     "example": [
       "#4121: the retry counter is never reset, so a second outage stops retries.",
       "No test covers the new timeout path."
@@ -40,10 +36,7 @@
     "watches": "Bug reports you hand it, and Linear issues assigned to you",
     "does": "Reproduces the bug in a new workspace, finds where it starts, and proposes a fix.",
     "reports": "Here, when it has a repro and a cause",
-    "connectors": [
-      "github",
-      "linear"
-    ],
+    "connectors": ["github", "linear"],
     "schedules": [],
     "events": [
       {
@@ -54,9 +47,7 @@
         "prompt": "A Linear issue was assigned to my owner. If it is a bug, reproduce it with the bug-reproduction skill in a new workspace and report the steps and the cause here. Don’t start a fix until my owner agrees."
       }
     ],
-    "skills": [
-      "bug-reproduction"
-    ],
+    "skills": ["bug-reproduction"],
     "example": [
       "Reproduced ORC-640 on Windows: paste drops the last line when it has no newline.",
       "Cause: the paste end marker goes out before the final chunk. Start a fix?"
@@ -72,9 +63,7 @@
     "watches": "Packages in the repos you pick",
     "does": "Lists advisories and outdated packages, most urgent first; upgrades one group per pull request once agreed.",
     "reports": "Here, Mondays at 9 AM",
-    "connectors": [
-      "github"
-    ],
+    "connectors": ["github"],
     "schedules": [
       {
         "id": "weekly-check",
@@ -85,9 +74,7 @@
       }
     ],
     "events": [],
-    "skills": [
-      "dependency-upgrade"
-    ],
+    "skills": ["dependency-upgrade"],
     "example": [
       "1 advisory: http-client 6.19 has a high-severity fix in 6.21.",
       "4 minor upgrades can go in one pull request."
@@ -130,9 +117,7 @@
     "watches": "Your Orca workspaces and their pull requests",
     "does": "Lists workspaces that are done or abandoned, with uncommitted changes; removes only the ones you pick.",
     "reports": "Here, Fridays at 4 PM",
-    "connectors": [
-      "github"
-    ],
+    "connectors": ["github"],
     "schedules": [
       {
         "id": "weekly-list",
@@ -143,9 +128,7 @@
       }
     ],
     "events": [],
-    "skills": [
-      "workspace-hygiene"
-    ],
+    "skills": ["workspace-hygiene"],
     "example": [
       "6 workspaces are done: their pull requests merged this week.",
       "2 folders haven’t changed since Oct 20."
@@ -161,9 +144,7 @@
     "watches": "Merged pull requests in the repos you pick",
     "does": "Checks them for leaked secrets, injection, missing auth and unsafe defaults.",
     "reports": "Here, Mondays at 9 AM and when a pull request merges",
-    "connectors": [
-      "github"
-    ],
+    "connectors": ["github"],
     "schedules": [
       {
         "id": "weekly-review",
@@ -182,9 +163,7 @@
         "prompt": "A pull request merged. Check it with the security-checklist skill and post anything that needs a second look here, with file and line. Stay quiet if nothing does."
       }
     ],
-    "skills": [
-      "security-checklist"
-    ],
+    "skills": ["security-checklist"],
     "example": [
       "#4133 logs the full request headers, including the auth token.",
       "Nothing else this week."
@@ -200,9 +179,7 @@
     "watches": "The incident channel you pick, and its threads",
     "does": "Keeps a timestamped timeline, then drafts a blameless write-up.",
     "reports": "Here, during and after an incident",
-    "connectors": [
-      "slack"
-    ],
+    "connectors": ["slack"],
     "schedules": [],
     "events": [
       {
@@ -213,9 +190,7 @@
         "prompt": "Someone posted in the incident channel. Add what matters to the timeline with the incident-timeline skill, and read the thread it starts too. Post only when the timeline changes."
       }
     ],
-    "skills": [
-      "incident-timeline"
-    ],
+    "skills": ["incident-timeline"],
     "example": [
       "14:02 alert fired; 14:09 rollback started; 14:21 errors back to normal.",
       "Write-up draft ready."
@@ -231,10 +206,7 @@
     "watches": "Your alert channel and incident issues",
     "does": "Summarizes the week’s alerts and incidents, and lists open follow-ups.",
     "reports": "Here, Fridays at 4 PM",
-    "connectors": [
-      "slack",
-      "linear"
-    ],
+    "connectors": ["slack", "linear"],
     "schedules": [
       {
         "id": "weekly-handoff",
@@ -245,9 +217,7 @@
       }
     ],
     "events": [],
-    "skills": [
-      "incident-timeline"
-    ],
+    "skills": ["incident-timeline"],
     "needsSetup": "No paging-tool connector: it reads alerts only where they’re posted in Slack.",
     "example": [
       "12 alerts, 2 incidents. Disk alert on cell-3 fired 5 times.",
@@ -264,10 +234,7 @@
     "watches": "Slack threads and Linear comments",
     "does": "Finds questions to you with no reply, and things you said you’d do.",
     "reports": "Here, daily at 4 PM",
-    "connectors": [
-      "slack",
-      "linear"
-    ],
+    "connectors": ["slack", "linear"],
     "schedules": [
       {
         "id": "daily-owed",
@@ -294,10 +261,7 @@
     "watches": "Your workspaces, pull requests and issues",
     "does": "Writes yesterday’s notes and today’s plan.",
     "reports": "Here, weekdays at 9 AM",
-    "connectors": [
-      "github",
-      "linear"
-    ],
+    "connectors": ["github", "linear"],
     "schedules": [
       {
         "id": "daily-notes",
@@ -308,9 +272,7 @@
       }
     ],
     "events": [],
-    "skills": [
-      "status-brief"
-    ],
+    "skills": ["status-brief"],
     "example": [
       "Yesterday: merged #4121, relay retry. Agents finished 2 workspaces.",
       "Today: ORC-702, review #4130."
@@ -326,9 +288,7 @@
     "watches": "Your inbox",
     "does": "Lists emails that need a reply from you, newest first. Never sends email.",
     "reports": "Here, weekdays at 9 AM and 2 PM",
-    "connectors": [
-      "google"
-    ],
+    "connectors": ["google"],
     "schedules": [
       {
         "id": "morning",
@@ -362,11 +322,7 @@
     "watches": "Your calendar",
     "does": "Before each meeting, lists the issues, pull requests and docs it is about.",
     "reports": "Here, before each meeting",
-    "connectors": [
-      "google",
-      "github",
-      "linear"
-    ],
+    "connectors": ["google", "github", "linear"],
     "schedules": [],
     "events": [
       {
@@ -393,10 +349,7 @@
     "watches": "Linear projects and GitHub repos",
     "does": "Writes what changed, what’s blocked and what needs a decision.",
     "reports": "Here, Fridays at 3 PM",
-    "connectors": [
-      "github",
-      "linear"
-    ],
+    "connectors": ["github", "linear"],
     "schedules": [
       {
         "id": "weekly-brief",
@@ -407,9 +360,7 @@
       }
     ],
     "events": [],
-    "skills": [
-      "status-brief"
-    ],
+    "skills": ["status-brief"],
     "example": [
       "Mobile v2: 6 issues closed, 2 waiting on design.",
       "Needs a decision: ORC-902, push permission copy."
@@ -425,9 +376,7 @@
     "watches": "Merged pull requests and the docs in the repos you pick",
     "does": "Lists docs pages that no longer match what merged, with the line that is now wrong.",
     "reports": "Here, Wednesdays at 10 AM",
-    "connectors": [
-      "github"
-    ],
+    "connectors": ["github"],
     "schedules": [
       {
         "id": "weekly-docs",
@@ -454,15 +403,10 @@
     "watches": "Slack threads and docs you hand it",
     "does": "Drafts a one-page spec: problem, decision, scope, open questions.",
     "reports": "Here, when you ask",
-    "connectors": [
-      "slack",
-      "google"
-    ],
+    "connectors": ["slack", "google"],
     "schedules": [],
     "events": [],
-    "skills": [
-      "spec-format"
-    ],
+    "skills": ["spec-format"],
     "example": [
       "Draft: “Bot sharing v2”. 3 decisions, 2 open questions.",
       "Saved to your Drive as a doc."
@@ -478,9 +422,7 @@
     "watches": "Linear issues for the team you pick",
     "does": "Lists stale issues, likely duplicates and issues with no owner.",
     "reports": "Here, on the 1st of each month",
-    "connectors": [
-      "linear"
-    ],
+    "connectors": ["linear"],
     "schedules": [
       {
         "id": "monthly-list",
@@ -491,13 +433,8 @@
       }
     ],
     "events": [],
-    "skills": [
-      "issue-triage"
-    ],
-    "example": [
-      "14 issues untouched since August.",
-      "ORC-511 and ORC-688 look like the same bug."
-    ]
+    "skills": ["issue-triage"],
+    "example": ["14 issues untouched since August.", "ORC-511 and ORC-688 look like the same bug."]
   },
   {
     "id": "release",
@@ -509,9 +446,7 @@
     "watches": "Pull requests, checks and workspaces",
     "does": "Keeps a short readiness list: failing checks, pull requests waiting for review, open blockers.",
     "reports": "Here, weekday mornings",
-    "connectors": [
-      "github"
-    ],
+    "connectors": ["github"],
     "schedules": [
       {
         "id": "readiness-list",
@@ -522,9 +457,7 @@
       }
     ],
     "events": [],
-    "skills": [
-      "release-readiness"
-    ],
+    "skills": ["release-readiness"],
     "example": [
       "1.5 is blocked by one failing check: typecheck on #4121.",
       "Two pull requests still need a review: #4108, #4130."
@@ -540,14 +473,10 @@
     "watches": "Pull requests merged since the last release",
     "does": "Drafts release notes for users in three groups: new, fixed, changed.",
     "reports": "Here, when you ask",
-    "connectors": [
-      "github"
-    ],
+    "connectors": ["github"],
     "schedules": [],
     "events": [],
-    "skills": [
-      "release-notes-style"
-    ],
+    "skills": ["release-notes-style"],
     "example": [
       "Draft for 1.5: 4 new, 9 fixed, 2 changed.",
       "Biggest change: bots can share skills."
@@ -563,9 +492,7 @@
     "watches": "Check runs in the repos you pick",
     "does": "Tells flaky checks from real failures, explains each failure, and keeps a list of flaky checks.",
     "reports": "Here, Mondays at 9 AM and when a check fails",
-    "connectors": [
-      "github"
-    ],
+    "connectors": ["github"],
     "schedules": [
       {
         "id": "flaky-list",
@@ -584,9 +511,7 @@
         "prompt": "A check failed. If it isn’t on a branch my owner cares about, stop without posting. Otherwise sort it with the ci-failure-triage skill and post whether it is real, flaky or infrastructure, with the cause."
       }
     ],
-    "skills": [
-      "ci-failure-triage"
-    ],
+    "skills": ["ci-failure-triage"],
     "needsSetup": "GitHub can’t filter failures by branch yet, so the bot looks at every failure in the repo and skips the ones that don’t matter. Each one costs a turn.",
     "example": [
       "#4130 typecheck: a renamed export, two call sites missed. Fix is one commit.",
@@ -603,9 +528,7 @@
     "watches": "Calls from your deploy tool",
     "does": "Summarizes each deploy from the pull requests it shipped, and flags failed ones.",
     "reports": "Here, after each deploy",
-    "connectors": [
-      "github"
-    ],
+    "connectors": ["github"],
     "schedules": [],
     "events": [
       {
@@ -633,10 +556,7 @@
     "watches": "Slack channels you pick",
     "does": "Lists unanswered questions with links, and notes which already have a Linear issue.",
     "reports": "Here, every 2 hours on weekdays",
-    "connectors": [
-      "slack",
-      "linear"
-    ],
+    "connectors": ["slack", "linear"],
     "schedules": [
       {
         "id": "unanswered",
@@ -647,9 +567,7 @@
       }
     ],
     "events": [],
-    "skills": [
-      "issue-triage"
-    ],
+    "skills": ["issue-triage"],
     "example": [
       "3 new questions in #help since 11 AM. Oldest: SSH remote keeps disconnecting, 2 hours.",
       "“Can I export a bot?” already has SUP-212."
@@ -665,10 +583,7 @@
     "watches": "Slack feedback channels",
     "does": "Groups feedback into themes with quotes and counts, and links existing Linear issues.",
     "reports": "Here, Mondays at 9 AM",
-    "connectors": [
-      "slack",
-      "linear"
-    ],
+    "connectors": ["slack", "linear"],
     "schedules": [
       {
         "id": "weekly-themes",
@@ -679,9 +594,7 @@
       }
     ],
     "events": [],
-    "skills": [
-      "feedback-themes"
-    ],
+    "skills": ["feedback-themes"],
     "example": [
       "Top theme: pasting in the Windows terminal, 7 people, linked ORC-640.",
       "New this week: 3 people asked to export a bot."
@@ -697,10 +610,7 @@
     "watches": "The Slack channel where bugs are reported",
     "does": "Drafts a Linear issue with repro steps for each bug report; files it once approved.",
     "reports": "Here, when a bug is reported",
-    "connectors": [
-      "slack",
-      "linear"
-    ],
+    "connectors": ["slack", "linear"],
     "schedules": [],
     "events": [
       {
@@ -711,9 +621,7 @@
         "prompt": "Someone posted in the bugs channel. If it reports a bug, draft an issue with the issue-triage skill: title, steps, expected and actual result, and any likely duplicate. Post the draft here; file it only after my owner approves."
       }
     ],
-    "skills": [
-      "issue-triage"
-    ],
+    "skills": ["issue-triage"],
     "example": [
       "Drafted: “Terminal freezes after sleep on macOS 27”, steps from the thread.",
       "Possible duplicate of ORC-702."
@@ -729,9 +637,7 @@
     "watches": "New issues in the repos you pick",
     "does": "Proposes labels and duplicates, and lists missing details, for each new issue.",
     "reports": "Here, when an issue is opened",
-    "connectors": [
-      "github"
-    ],
+    "connectors": ["github"],
     "schedules": [],
     "events": [
       {
@@ -742,9 +648,7 @@
         "prompt": "An issue was opened. Triage it with the issue-triage skill and post the proposed labels, likely duplicate and missing details here. Change nothing on GitHub unless my owner said I can."
       }
     ],
-    "skills": [
-      "issue-triage"
-    ],
+    "skills": ["issue-triage"],
     "example": [
       "#2210: bug, windows, duplicate of #2188.",
       "#2214 has no version or steps. Ask for them?"

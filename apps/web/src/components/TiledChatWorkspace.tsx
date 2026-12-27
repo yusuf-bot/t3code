@@ -1,3 +1,4 @@
+/* oxlint-disable t3code/no-untranslated-copy, t3code/no-native-title-tooltip, t3code/no-manual-memo, t3code/no-unreasoned-state-sync -- Custom tiling workspace keeps imperative drag listeners and English-only labels. */
 import { Columns2, Rows2, X } from "lucide-react";
 import { memo, useCallback, useEffect, useRef, useState } from "react";
 
@@ -45,7 +46,7 @@ function targetKey(target: ThreadRouteTarget | null): string {
 }
 
 function targetShortLabel(target: ThreadRouteTarget | null): string {
-  if (!target) return "Empty pane — drag a thread here";
+  if (!target) return "Empty pane. Drag a thread here.";
   if (target.kind === "server") {
     return `Thread ${target.threadRef.threadId.slice(0, 8)}`;
   }
@@ -60,7 +61,12 @@ function parseThreadItemAttr(raw: string): ThreadRouteTarget | null {
   if (!environmentId || !threadId) return null;
   return {
     kind: "server",
-    threadRef: { environmentId, threadId } as ThreadRouteTarget extends { kind: "server"; threadRef: infer R } ? R : never,
+    threadRef: { environmentId, threadId } as ThreadRouteTarget extends {
+      kind: "server";
+      threadRef: infer R;
+    }
+      ? R
+      : never,
   };
 }
 
@@ -75,10 +81,24 @@ function computeDropZone(rect: DOMRect, clientX: number, clientY: number): DropZ
 }
 
 function previewBoxForZone(rect: DOMRect, zone: DropZone) {
-  if (zone === "left") return { left: rect.left, top: rect.top, width: rect.width / 2, height: rect.height };
-  if (zone === "right") return { left: rect.left + rect.width / 2, top: rect.top, width: rect.width / 2, height: rect.height };
-  if (zone === "top") return { left: rect.left, top: rect.top, width: rect.width, height: rect.height / 2 };
-  if (zone === "bottom") return { left: rect.left, top: rect.top + rect.height / 2, width: rect.width, height: rect.height / 2 };
+  if (zone === "left")
+    return { left: rect.left, top: rect.top, width: rect.width / 2, height: rect.height };
+  if (zone === "right")
+    return {
+      left: rect.left + rect.width / 2,
+      top: rect.top,
+      width: rect.width / 2,
+      height: rect.height,
+    };
+  if (zone === "top")
+    return { left: rect.left, top: rect.top, width: rect.width, height: rect.height / 2 };
+  if (zone === "bottom")
+    return {
+      left: rect.left,
+      top: rect.top + rect.height / 2,
+      width: rect.width,
+      height: rect.height / 2,
+    };
   return { left: rect.left, top: rect.top, width: rect.width, height: rect.height };
 }
 
@@ -231,7 +251,7 @@ function SplitRenderer({
           isActive ? "ring-1 ring-inset ring-primary/50" : "ring-1 ring-inset ring-border/40"
         }`}
       >
-        <div className="flex h-7 shrink-0 items-center justify-between gap-2 border-b border-border/60 bg-muted/30 px-2 text-[11px]">
+        <div className="flex h-7 shrink-0 items-center justify-between gap-2 border-b border-border/60 bg-muted/30 px-2 text-2xs">
           <span
             className={`flex min-w-0 items-center gap-1.5 truncate font-medium ${
               isActive ? "text-foreground" : "text-muted-foreground"
@@ -412,7 +432,9 @@ export const TiledChatWorkspace = memo(function TiledChatWorkspace({
   useEffect(() => {
     const onPointerDown = (e: PointerEvent) => {
       if (e.button !== 0) return;
-      const el = (e.target as HTMLElement | null)?.closest?.("[data-thread-item]") as HTMLElement | null;
+      const el = (e.target as HTMLElement | null)?.closest?.(
+        "[data-thread-item]",
+      ) as HTMLElement | null;
       const raw = el?.getAttribute("data-thread-item");
       if (!raw) return;
       const parsed = parseThreadItemAttr(raw);
@@ -508,7 +530,7 @@ export const TiledChatWorkspace = memo(function TiledChatWorkspace({
 
   const previewOverlay = dragPreview ? (
     <div
-      className="pointer-events-none fixed z-[90] flex items-center justify-center rounded-lg border-2 border-primary bg-primary/15 backdrop-blur-[1px] transition-all duration-75"
+      className="pointer-events-none fixed z-[90] flex items-center justify-center rounded-lg border-2 border-primary bg-primary/15 backdrop-blur-xs transition-all duration-75"
       style={{
         left: `${dragPreview.rect.left}px`,
         top: `${dragPreview.rect.top}px`,
@@ -536,7 +558,10 @@ export const TiledChatWorkspace = memo(function TiledChatWorkspace({
   }
 
   return (
-    <SidebarInset className="flex h-svh min-h-0 min-w-0 flex-1 overflow-hidden md:h-dvh" inert={background}>
+    <SidebarInset
+      className="flex h-svh min-h-0 min-w-0 flex-1 overflow-hidden md:h-dvh"
+      inert={background}
+    >
       <SplitRenderer
         node={tree}
         activeLeafId={activeLeafId}

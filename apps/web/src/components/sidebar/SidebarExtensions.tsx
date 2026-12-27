@@ -1,3 +1,4 @@
+/* oxlint-disable t3code/no-untranslated-copy, t3code/no-native-title-tooltip, t3code/no-manual-memo, t3code/no-unreasoned-state-sync, react/set-state-in-effect -- Custom fork UI uses English-only labels, native title tooltips, and imperative state subscriptions. */
 import {
   ArrowLeft,
   BatteryCharging,
@@ -32,6 +33,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { resolvePrimaryEnvironmentHttpUrl } from "../../environments/primary";
 import { SidebarInset } from "../ui/sidebar";
 import { useNavigateToMainApp } from "./mainAppLocation";
+import orcaBotTemplates from "./orca-bot-templates.json";
 
 interface PluginAction {
   id: string;
@@ -136,6 +138,345 @@ interface ExtensionsState {
   themePresets: ThemePreset[];
 }
 
+// Built-in catalog so the Bots strip, Plugins templates, and Themes keep working
+// when the desktop app's bundled server has no /api/extensions endpoints.
+const LOCAL_MASCOT_IDS = [
+  "A1",
+  "B1",
+  "D1",
+  "E1",
+  "F1",
+  "G1",
+  "H1",
+  "H2",
+  "I1",
+  "J1",
+  "K2",
+  "L2",
+  "M1",
+  "N1",
+  "O1",
+  "P3",
+  "Q1",
+  "R3",
+  "T1",
+];
+
+const ORCA_PLUGIN_CATEGORIES: PluginCategory[] = [
+  { id: "all", label: "All" },
+  { id: "themes", label: "Themes" },
+  { id: "languages", label: "Languages" },
+  { id: "translations", label: "Translations" },
+  { id: "icons", label: "Icons" },
+  { id: "editors", label: "Editors" },
+  { id: "commands", label: "Commands & panels" },
+  { id: "machines", label: "Remote/VMs" },
+  { id: "agents", label: "Agents" },
+  { id: "integrations", label: "Integrations" },
+  { id: "games", label: "Games" },
+];
+
+const ORCA_PLUGIN_TEMPLATES: PluginTemplate[] = [
+  {
+    id: "theme",
+    name: "App Theme",
+    category: "themes",
+    contentOnly: true,
+    description: "Color palette and tokens for the app UI.",
+  },
+  {
+    id: "terminal-theme",
+    name: "Terminal Theme",
+    category: "themes",
+    contentOnly: true,
+    description: "ANSI colors and cursor theme for terminals.",
+  },
+  {
+    id: "icon-theme",
+    name: "Icon Theme",
+    category: "icons",
+    contentOnly: true,
+    description: "File and folder icon pack.",
+  },
+  {
+    id: "syntax",
+    name: "Syntax Language",
+    category: "languages",
+    contentOnly: true,
+    description: "Grammar and highlighting for a code language.",
+  },
+  {
+    id: "language-pack",
+    name: "Language Pack",
+    category: "translations",
+    contentOnly: true,
+    description: "Interface translations pack.",
+  },
+  {
+    id: "editor",
+    name: "Custom Editor",
+    category: "editors",
+    contentOnly: false,
+    description: "Viewer or editor for a custom file type.",
+  },
+  {
+    id: "panel",
+    name: "Sidebar / View Panel",
+    category: "commands",
+    contentOnly: false,
+    description: "Interactive HTML panel inside the workspace.",
+  },
+  {
+    id: "components",
+    name: "UI Components",
+    category: "commands",
+    contentOnly: false,
+    description: "Declarative cards, tables, and actions.",
+  },
+  {
+    id: "worker-panel",
+    name: "Worker Panel",
+    category: "integrations",
+    contentOnly: false,
+    description: "Background worker paired with a live view panel.",
+  },
+  {
+    id: "hook",
+    name: "Event Hook",
+    category: "agents",
+    contentOnly: false,
+    description: "Reacts to agent and workspace lifecycle events.",
+  },
+];
+
+const ORCA_THEME_PRESETS: ThemePreset[] = [
+  {
+    id: "neutral-flat-light",
+    name: "Neutral Flat (Light)",
+    bg: "#f4f4f5",
+    fg: "#18181b",
+    accent: "#18181b",
+    mode: "light",
+  },
+  {
+    id: "neutral-flat-dark",
+    name: "Neutral Flat (Dark)",
+    bg: "#111113",
+    fg: "#f4f4f5",
+    accent: "#e4e4e7",
+    mode: "dark",
+  },
+  {
+    id: "default",
+    name: "T3 Default",
+    bg: "#09090b",
+    fg: "#f4f4f5",
+    accent: "#6366f1",
+    mode: "dark",
+  },
+  {
+    id: "orca-midnight",
+    name: "Orca Midnight",
+    bg: "#0b1020",
+    fg: "#e2e8f0",
+    accent: "#38bdf8",
+    mode: "dark",
+  },
+  {
+    id: "grove",
+    name: "Grove",
+    bg: "#0f1c17",
+    fg: "#ecfdf5",
+    accent: "#10b981",
+    mode: "dark",
+  },
+  {
+    id: "ember",
+    name: "Ember",
+    bg: "#1c120d",
+    fg: "#fff7ed",
+    accent: "#f97316",
+    mode: "dark",
+  },
+  {
+    id: "t3-chat",
+    name: "T3 Chat",
+    bg: "#1f1224",
+    fg: "#fdf4ff",
+    accent: "#d946ef",
+    mode: "dark",
+  },
+  {
+    id: "ocean-light",
+    name: "Ocean Light",
+    bg: "#f4f8fc",
+    fg: "#0f172a",
+    accent: "#0284c7",
+    mode: "light",
+  },
+];
+
+interface LocalExtensionsData {
+  bots: ExtensionBot[];
+  plugins: ExtensionPlugin[];
+  activeTheme: string;
+}
+
+const LOCAL_EXTENSIONS_KEY = "t3:custom-extensions-v1";
+
+function readLocalExtensions(): LocalExtensionsData {
+  try {
+    const parsed = JSON.parse(
+      window.localStorage.getItem(LOCAL_EXTENSIONS_KEY) ?? "null",
+    ) as Partial<LocalExtensionsData> | null;
+    if (parsed && typeof parsed === "object") {
+      return {
+        bots: Array.isArray(parsed.bots) ? parsed.bots : [],
+        plugins: Array.isArray(parsed.plugins) ? parsed.plugins : [],
+        activeTheme: typeof parsed.activeTheme === "string" ? parsed.activeTheme : "default",
+      };
+    }
+  } catch {
+    // Ignore storage failures.
+  }
+  return { bots: [], plugins: [], activeTheme: "default" };
+}
+
+function writeLocalExtensions(data: LocalExtensionsData): void {
+  try {
+    window.localStorage.setItem(LOCAL_EXTENSIONS_KEY, JSON.stringify(data));
+  } catch {
+    // Ignore storage failures.
+  }
+}
+
+function buildLocalState(data: LocalExtensionsData): ExtensionsState {
+  return {
+    pluginsDir: "~/.t3/plugins",
+    botsDir: "~/.t3/bots",
+    activeTheme: data.activeTheme,
+    plugins: data.plugins,
+    bots: data.bots,
+    botTemplates: orcaBotTemplates as OrcaBotTemplate[],
+    botMascots: LOCAL_MASCOT_IDS,
+    pluginCategories: ORCA_PLUGIN_CATEGORIES,
+    pluginTemplates: ORCA_PLUGIN_TEMPLATES,
+    themePresets: ORCA_THEME_PRESETS,
+  };
+}
+
+function stringField(payload: Record<string, unknown>, key: string, fallback: string): string {
+  const value = payload[key];
+  return typeof value === "string" ? value : fallback;
+}
+
+function stringListField(payload: Record<string, unknown>, key: string): string[] {
+  const value = payload[key];
+  return Array.isArray(value)
+    ? value.filter((item): item is string => typeof item === "string")
+    : [];
+}
+
+function slugify(value: string): string {
+  return (
+    value
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 48) || "item"
+  );
+}
+
+function botFromPayload(
+  id: string,
+  payload: Record<string, unknown>,
+  base?: ExtensionBot,
+): ExtensionBot {
+  return {
+    id,
+    name: stringField(payload, "name", base?.name ?? "New Bot"),
+    agent: stringField(payload, "agent", base?.agent ?? "antigravity"),
+    avatar: stringField(payload, "avatar", base?.avatar ?? "mascot:B1"),
+    enabled: base?.enabled ?? true,
+    status: base?.status ?? "idle",
+    schedule: stringField(payload, "schedule", base?.schedule ?? ""),
+    plugins: Array.isArray(payload.plugins)
+      ? stringListField(payload, "plugins")
+      : (base?.plugins ?? []),
+    connectors: stringListField(payload, "connectors"),
+    skills: stringListField(payload, "skills"),
+    category: stringField(payload, "category", base?.category ?? "coding"),
+    description: stringField(payload, "description", base?.description ?? ""),
+    watches: stringField(payload, "watches", base?.watches ?? ""),
+    does: stringField(payload, "does", base?.does ?? ""),
+    reports: stringField(payload, "reports", base?.reports ?? ""),
+    soul: stringField(payload, "soul", base?.soul ?? ""),
+    memory: stringField(payload, "memory", base?.memory ?? ""),
+  };
+}
+
+function applyLocalMutation(url: string, body?: unknown): LocalExtensionsData {
+  const data = readLocalExtensions();
+  const path = url.replace(/^\/api\/extensions/, "");
+  const payload = (body && typeof body === "object" ? body : {}) as Record<string, unknown>;
+
+  if (path === "/theme") {
+    data.activeTheme = stringField(payload, "themeId", data.activeTheme);
+  } else if (path === "/bots") {
+    const id = `bot-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+    data.bots = [...data.bots, botFromPayload(id, payload)];
+  } else if (path.startsWith("/bots/")) {
+    const [, id, action] = path.split("/");
+    if (id) {
+      if (action === "update") {
+        data.bots = data.bots.map((bot) =>
+          bot.id === id ? botFromPayload(bot.id, payload, bot) : bot,
+        );
+      } else if (action === "toggle") {
+        data.bots = data.bots.map((bot) =>
+          bot.id === id ? { ...bot, enabled: !(bot.enabled ?? true) } : bot,
+        );
+      } else if (action === "delete") {
+        data.bots = data.bots.filter((bot) => bot.id !== id);
+      }
+    }
+  } else if (path === "/plugins") {
+    const templateId = stringField(payload, "template", "panel");
+    const template =
+      ORCA_PLUGIN_TEMPLATES.find((item) => item.id === templateId) ?? ORCA_PLUGIN_TEMPLATES[6]!;
+    const name =
+      stringField(payload, "name", `${templateId}-plugin`).trim() || `${templateId}-plugin`;
+    const plugin: ExtensionPlugin = {
+      id: `${slugify(name)}-${Date.now().toString(36)}`,
+      name,
+      version: "0.1.0",
+      description: template.description,
+      icon: template.category,
+      type: template.id,
+      category: template.category,
+      permissions: [],
+      contentOnly: template.contentOnly,
+      sidebar: false,
+      fingerprint: "local",
+      enabled: true,
+      needsApproval: false,
+      snapshot: null,
+      error: null,
+    };
+    data.plugins = [...data.plugins, plugin];
+  } else if (path.startsWith("/plugins/")) {
+    const [, id, action] = path.split("/");
+    if (id && (action === "enable" || action === "disable")) {
+      data.plugins = data.plugins.map((plugin) =>
+        plugin.id === id ? { ...plugin, enabled: action === "enable" } : plugin,
+      );
+    }
+  }
+
+  writeLocalExtensions(data);
+  return data;
+}
+
 const CATEGORY_ICONS: Record<string, ComponentType<{ className?: string }>> = {
   all: Puzzle,
   themes: Palette,
@@ -167,7 +508,15 @@ function extractMascotId(avatar?: string): string {
   return "A1";
 }
 
-function MascotAvatar({ avatar, size = "sm", alt = "Bot" }: { avatar?: string; size?: "xs" | "sm" | "md" | "lg"; alt?: string }) {
+function MascotAvatar({
+  avatar,
+  size = "sm",
+  alt = "Bot",
+}: {
+  avatar?: string;
+  size?: "xs" | "sm" | "md" | "lg";
+  alt?: string;
+}) {
   const id = extractMascotId(avatar);
   const cls =
     size === "lg"
@@ -188,9 +537,9 @@ function MascotAvatar({ avatar, size = "sm", alt = "Bot" }: { avatar?: string; s
 }
 
 function toneClass(tone?: PluginWidgetSnapshot["tone"]) {
-  if (tone === "danger") return "text-red-500";
-  if (tone === "warning") return "text-amber-500";
-  if (tone === "ok") return "text-emerald-500";
+  if (tone === "danger") return "text-error";
+  if (tone === "warning") return "text-warning";
+  if (tone === "ok") return "text-success";
   return "text-foreground";
 }
 
@@ -214,21 +563,35 @@ function apiUrl(path: string): string {
   return resolvePrimaryEnvironmentHttpUrl(path);
 }
 
+// null = not probed yet, true = server exposes /api/extensions, false = local-only mode.
+let serverExtensionsAvailable: boolean | null = null;
+
 function useExtensionsState() {
   const [state, setState] = useState<ExtensionsState | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
 
-  const fetchState = useCallback(async () => {
-    try {
-      const res = await fetch(apiUrl("/api/extensions/state"), { credentials: "include" });
-      if (!res.ok) return;
-      const data = (await res.json()) as ExtensionsState;
-      setState(data);
-      applyThemeVars(data.themePresets.find((t) => t.id === data.activeTheme));
-    } catch {
-      // Ignore transient errors while disconnected.
-    }
+  const publish = useCallback((next: ExtensionsState) => {
+    setState(next);
+    applyThemeVars(next.themePresets.find((t) => t.id === next.activeTheme));
   }, []);
+
+  const fetchState = useCallback(async () => {
+    if (serverExtensionsAvailable !== false) {
+      try {
+        const res = await fetch(apiUrl("/api/extensions/state"), { credentials: "include" });
+        if (res.ok) {
+          const data = (await res.json()) as ExtensionsState;
+          serverExtensionsAvailable = true;
+          publish(data);
+          return;
+        }
+        serverExtensionsAvailable = false;
+      } catch {
+        serverExtensionsAvailable = false;
+      }
+    }
+    publish(buildLocalState(readLocalExtensions()));
+  }, [publish]);
 
   useEffect(() => {
     void fetchState();
@@ -243,25 +606,39 @@ function useExtensionsState() {
     };
   }, [fetchState]);
 
-  const mutate = useCallback(async (url: string, key: string, body?: unknown) => {
-    setBusyId(key);
-    try {
-      const res = await fetch(apiUrl(url), {
-        method: "POST",
-        credentials: "include",
-        headers: body ? { "Content-Type": "application/json" } : undefined,
-        body: body ? JSON.stringify(body) : undefined,
-      });
-      if (res.ok) {
-        const data = (await res.json()) as ExtensionsState;
-        setState(data);
-        applyThemeVars(data.themePresets.find((t) => t.id === data.activeTheme));
+  const mutate = useCallback(
+    async (url: string, key: string, body?: unknown) => {
+      setBusyId(key);
+      try {
+        if (serverExtensionsAvailable !== false) {
+          const init: RequestInit = { method: "POST", credentials: "include" };
+          if (body) {
+            init.headers = { "Content-Type": "application/json" };
+            init.body = JSON.stringify(body);
+          }
+          try {
+            const res = await fetch(apiUrl(url), init);
+            if (res.ok) {
+              const data = (await res.json()) as ExtensionsState;
+              serverExtensionsAvailable = true;
+              publish(data);
+              window.dispatchEvent(new Event("t3:extensions-updated"));
+              return;
+            }
+            serverExtensionsAvailable = false;
+          } catch {
+            serverExtensionsAvailable = false;
+          }
+        }
+        // Bundled server has no extensions API: keep the custom UI functional in local-only mode.
+        publish(buildLocalState(applyLocalMutation(url, body)));
         window.dispatchEvent(new Event("t3:extensions-updated"));
+      } finally {
+        setBusyId(null);
       }
-    } finally {
-      setBusyId(null);
-    }
-  }, []);
+    },
+    [publish],
+  );
 
   return { state, busyId, fetchState, mutate };
 }
@@ -279,7 +656,10 @@ export const FloatingPluginWidgets = memo(function FloatingPluginWidgets() {
     } catch {
       // Ignore storage failures.
     }
-    return { x: Math.max(20, (typeof window !== "undefined" ? window.innerWidth : 1200) - 240), y: 16 };
+    return {
+      x: Math.max(20, (typeof window !== "undefined" ? window.innerWidth : 1200) - 240),
+      y: 16,
+    };
   });
   const dragRef = useRef<{ dx: number; dy: number } | null>(null);
 
@@ -339,7 +719,7 @@ export const FloatingPluginWidgets = memo(function FloatingPluginWidgets() {
             <div className="flex items-center justify-between gap-2">
               <span className="flex items-center gap-1 truncate font-medium text-foreground">
                 {plugin.icon === "battery" ? (
-                  <BatteryCharging className="size-3.5 shrink-0 text-emerald-500" />
+                  <BatteryCharging className="size-3.5 shrink-0 text-success" />
                 ) : (
                   <Terminal className="size-3.5 shrink-0" />
                 )}
@@ -350,7 +730,7 @@ export const FloatingPluginWidgets = memo(function FloatingPluginWidgets() {
               </span>
             </div>
             {plugin.snapshot!.detail ? (
-              <div className="truncate text-[10px] text-muted-foreground">
+              <div className="truncate text-3xs text-muted-foreground">
                 {plugin.snapshot!.detail}
               </div>
             ) : null}
@@ -362,11 +742,15 @@ export const FloatingPluginWidgets = memo(function FloatingPluginWidgets() {
                     type="button"
                     disabled={busyId === `${plugin.id}:${action.id}`}
                     onClick={() =>
-                      void mutate(`/api/extensions/plugins/${plugin.id}/action`, `${plugin.id}:${action.id}`, {
-                        actionId: action.id,
-                      })
+                      void mutate(
+                        `/api/extensions/plugins/${plugin.id}/action`,
+                        `${plugin.id}:${action.id}`,
+                        {
+                          actionId: action.id,
+                        },
+                      )
                     }
-                    className="rounded border border-border bg-muted/60 px-1.5 py-0.5 text-[10px] font-medium text-foreground hover:bg-accent disabled:opacity-50"
+                    className="rounded border border-border bg-muted/60 px-1.5 py-0.5 text-3xs font-medium text-foreground hover:bg-accent disabled:opacity-50"
                   >
                     {action.label}
                   </button>
@@ -468,7 +852,9 @@ export const SidebarBots = memo(function SidebarBots() {
   };
 
   const shuffleMascot = () => {
-    const pool = (state?.botMascots ?? ["A1", "B1", "J1"]).filter((id) => `mascot:${id}` !== botAvatar);
+    const pool = (state?.botMascots ?? ["A1", "B1", "J1"]).filter(
+      (id) => `mascot:${id}` !== botAvatar,
+    );
     const pick = pool[Math.floor(Math.random() * pool.length)] ?? "A1";
     setBotAvatar(`mascot:${pick}`);
   };
@@ -492,7 +878,11 @@ export const SidebarBots = memo(function SidebarBots() {
       memory: botMemory,
     };
     if (editingBotId) {
-      await mutate(`/api/extensions/bots/${editingBotId}/update`, `bot-save-${editingBotId}`, payload);
+      await mutate(
+        `/api/extensions/bots/${editingBotId}/update`,
+        `bot-save-${editingBotId}`,
+        payload,
+      );
     } else {
       await mutate("/api/extensions/bots", "bot-save-new", payload);
     }
@@ -514,7 +904,7 @@ export const SidebarBots = memo(function SidebarBots() {
         >
           <span>Bots</span>
           {bots.length > 0 ? (
-            <span className="rounded-md bg-sidebar-accent px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
+            <span className="rounded-md bg-sidebar-row-active px-1.5 py-0.5 text-3xs font-medium text-muted-foreground">
               {bots.length}
             </span>
           ) : null}
@@ -523,10 +913,14 @@ export const SidebarBots = memo(function SidebarBots() {
           <button
             type="button"
             onClick={() => setCollapsed((c) => !c)}
-            className="cursor-pointer rounded p-1 text-muted-foreground hover:bg-sidebar-accent hover:text-foreground"
+            className="cursor-pointer rounded p-1 text-muted-foreground hover:bg-sidebar-row-hover hover:text-foreground"
             title={collapsed ? "Expand" : "Collapse"}
           >
-            {collapsed ? <ChevronRight className="size-3.5" /> : <ChevronDown className="size-3.5" />}
+            {collapsed ? (
+              <ChevronRight className="size-3.5" />
+            ) : (
+              <ChevronDown className="size-3.5" />
+            )}
           </button>
           <button
             type="button"
@@ -534,7 +928,7 @@ export const SidebarBots = memo(function SidebarBots() {
               setOpen(true);
               void fetchState();
             }}
-            className="cursor-pointer rounded p-1 text-muted-foreground hover:bg-sidebar-accent hover:text-foreground"
+            className="cursor-pointer rounded p-1 text-muted-foreground hover:bg-sidebar-row-hover hover:text-foreground"
             title="Manage Bots"
           >
             <SlidersHorizontal className="size-3.5" />
@@ -547,7 +941,7 @@ export const SidebarBots = memo(function SidebarBots() {
               setOpen(true);
               void fetchState();
             }}
-            className="cursor-pointer rounded p-1 text-muted-foreground hover:bg-sidebar-accent hover:text-foreground"
+            className="cursor-pointer rounded p-1 text-muted-foreground hover:bg-sidebar-row-hover hover:text-foreground"
             title="New Bot"
           >
             <Plus className="size-3.5" />
@@ -560,11 +954,11 @@ export const SidebarBots = memo(function SidebarBots() {
           {bots.map((bot) => {
             const dotClass =
               bot.status === "working"
-                ? "bg-amber-400 animate-pulse"
+                ? "bg-warning animate-pulse"
                 : bot.status === "responded"
-                  ? "bg-emerald-500"
+                  ? "bg-success"
                   : bot.enabled
-                    ? "bg-emerald-500/80"
+                    ? "bg-success/80"
                     : "bg-muted-foreground/30";
             const statusTitle =
               bot.status === "working"
@@ -582,14 +976,14 @@ export const SidebarBots = memo(function SidebarBots() {
                 className="group flex w-[62px] shrink-0 cursor-pointer flex-col items-center gap-1 text-center"
                 title={`${bot.name} (${statusTitle})`}
               >
-                <div className="relative flex h-12 w-full items-center justify-center rounded-xl border border-sidebar-border/60 bg-sidebar-accent/40 transition-colors group-hover:border-primary/40 group-hover:bg-sidebar-accent/80">
+                <div className="relative flex h-12 w-full items-center justify-center rounded-xl border border-sidebar-border/60 bg-sidebar-row-hover/40 transition-colors group-hover:border-primary/40 group-hover:bg-sidebar-row-hover/80">
                   <MascotAvatar avatar={bot.avatar} size="md" alt={bot.name} />
                   <span
                     className={`absolute right-1.5 top-1.5 size-2 rounded-full ring-2 ring-sidebar ${dotClass}`}
                     title={statusTitle}
                   />
                 </div>
-                <span className="w-full truncate text-[10px] font-medium text-muted-foreground group-hover:text-foreground">
+                <span className="w-full truncate text-3xs font-medium text-muted-foreground group-hover:text-foreground">
                   {bot.name}
                 </span>
               </button>
@@ -604,10 +998,10 @@ export const SidebarBots = memo(function SidebarBots() {
               }}
               className="group flex w-[62px] shrink-0 flex-col items-center gap-1 text-center"
             >
-              <div className="flex h-12 w-full items-center justify-center rounded-xl border border-dashed border-sidebar-border bg-sidebar-accent/20 text-muted-foreground transition-colors group-hover:border-primary/50 group-hover:text-foreground">
+              <div className="flex h-12 w-full items-center justify-center rounded-xl border border-dashed border-sidebar-border bg-sidebar-row-hover/20 text-muted-foreground transition-colors group-hover:border-primary/50 group-hover:text-foreground">
                 <Plus className="size-4" />
               </div>
-              <span className="w-full truncate text-[10px] text-muted-foreground group-hover:text-foreground">
+              <span className="w-full truncate text-3xs text-muted-foreground group-hover:text-foreground">
                 New Bot
               </span>
             </button>
@@ -629,7 +1023,7 @@ export const SidebarBots = memo(function SidebarBots() {
               <div className="flex items-center gap-2">
                 <Bot className="size-4 text-primary" />
                 <span className="text-sm font-semibold">AI Bots</span>
-                <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
+                <span className="rounded bg-muted px-1.5 py-0.5 text-3xs text-muted-foreground">
                   {bots.length} active
                 </span>
               </div>
@@ -640,7 +1034,7 @@ export const SidebarBots = memo(function SidebarBots() {
                     resetBotForm();
                     setShowBotForm(true);
                   }}
-                  className="flex items-center gap-1 rounded-md border border-border px-2 py-1 text-[11px] font-medium hover:bg-accent"
+                  className="flex items-center gap-1 rounded-md border border-border px-2 py-1 text-2xs font-medium hover:bg-accent"
                 >
                   <Plus className="size-3" />
                   Blank Bot
@@ -664,19 +1058,27 @@ export const SidebarBots = memo(function SidebarBots() {
                       <MascotAvatar avatar={botAvatar} size="lg" alt={botName || "Bot"} />
                       <div>
                         <div className="text-sm font-semibold text-foreground">
-                          {editingBotId ? `Edit ${botName}` : selectedTemplate ? selectedTemplate.name : "New AI Bot"}
+                          {editingBotId
+                            ? `Edit ${botName}`
+                            : selectedTemplate
+                              ? selectedTemplate.name
+                              : "New AI Bot"}
                         </div>
                         <button
                           type="button"
                           onClick={shuffleMascot}
-                          className="mt-0.5 flex items-center gap-1 text-[11px] text-muted-foreground hover:text-foreground"
+                          className="mt-0.5 flex items-center gap-1 text-2xs text-muted-foreground hover:text-foreground"
                         >
                           <Shuffle className="size-3" />
                           Shuffle mascot ({extractMascotId(botAvatar)})
                         </button>
                       </div>
                     </div>
-                    <button type="button" onClick={resetBotForm} className="text-xs text-muted-foreground hover:text-foreground">
+                    <button
+                      type="button"
+                      onClick={resetBotForm}
+                      className="text-xs text-muted-foreground hover:text-foreground"
+                    >
                       Cancel
                     </button>
                   </div>
@@ -690,11 +1092,17 @@ export const SidebarBots = memo(function SidebarBots() {
                           type="button"
                           onClick={() => setBotAvatar(`mascot:${id}`)}
                           className={`rounded-lg p-0.5 transition-all ${
-                            selected ? "ring-2 ring-primary ring-offset-1 ring-offset-background" : "opacity-75 hover:opacity-100"
+                            selected
+                              ? "ring-2 ring-primary ring-offset-1 ring-offset-background"
+                              : "opacity-75 hover:opacity-100"
                           }`}
                           title={`mascot:${id}`}
                         >
-                          <img src={`/bot-mascots/${id}.webp`} alt={id} className="size-8 rounded-md object-cover" />
+                          <img
+                            src={`/bot-mascots/${id}.webp`}
+                            alt={id}
+                            className="size-8 rounded-md object-cover"
+                          />
                         </button>
                       );
                     })}
@@ -732,7 +1140,7 @@ export const SidebarBots = memo(function SidebarBots() {
                       className="rounded-md border border-border bg-background px-2.5 py-1.5 text-xs outline-none focus:border-primary"
                     />
                     {selectedTemplate ? (
-                      <div className="grid grid-cols-1 gap-2 rounded-lg border border-border/70 bg-background/60 p-2.5 text-[11px] sm:grid-cols-3">
+                      <div className="grid grid-cols-1 gap-2 rounded-lg border border-border/70 bg-background/60 p-2.5 text-2xs sm:grid-cols-3">
                         <div>
                           <div className="font-semibold text-foreground">Watches</div>
                           <div className="text-muted-foreground">{selectedTemplate.watches}</div>
@@ -752,14 +1160,14 @@ export const SidebarBots = memo(function SidebarBots() {
                       onChange={(e) => setBotSoul(e.target.value)}
                       rows={4}
                       placeholder="SOUL.md instructions..."
-                      className="rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-[11px] outline-none focus:border-primary"
+                      className="rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-2xs outline-none focus:border-primary"
                     />
                     <textarea
                       value={botMemory}
                       onChange={(e) => setBotMemory(e.target.value)}
                       rows={2}
                       placeholder="MEMORY.md notes..."
-                      className="rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-[11px] outline-none focus:border-primary"
+                      className="rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-2xs outline-none focus:border-primary"
                     />
                     <button
                       type="button"
@@ -775,7 +1183,7 @@ export const SidebarBots = memo(function SidebarBots() {
 
               {bots.length > 0 ? (
                 <div className="mb-4">
-                  <div className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                  <div className="mb-2 text-2xs font-semibold uppercase tracking-wider text-muted-foreground">
                     Your Bots
                   </div>
                   <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -786,26 +1194,43 @@ export const SidebarBots = memo(function SidebarBots() {
                             <MascotAvatar avatar={bot.avatar} size="md" alt={bot.name} />
                             <div>
                               <div className="font-semibold text-foreground">{bot.name}</div>
-                              <div className="text-[10px] text-muted-foreground">{bot.agent}</div>
+                              <div className="text-3xs text-muted-foreground">{bot.agent}</div>
                             </div>
                           </div>
                           <div className="flex items-center gap-1">
-                            <button type="button" onClick={() => openEditBot(bot)} className="rounded border border-border p-1 hover:bg-accent">
+                            <button
+                              type="button"
+                              onClick={() => openEditBot(bot)}
+                              className="rounded border border-border p-1 hover:bg-accent"
+                            >
                               <Pencil className="size-3.5" />
                             </button>
                             <button
                               type="button"
-                              onClick={() => void mutate(`/api/extensions/bots/${bot.id}/toggle`, bot.id)}
-                              className={`rounded border px-2 py-0.5 text-[11px] ${bot.enabled ? "border-emerald-500/40 text-emerald-500" : "border-border text-muted-foreground"}`}
+                              onClick={() =>
+                                void mutate(`/api/extensions/bots/${bot.id}/toggle`, bot.id)
+                              }
+                              className={`rounded border px-2 py-0.5 text-2xs ${bot.enabled ? "border-success/40 text-success" : "border-border text-muted-foreground"}`}
                             >
                               {bot.enabled ? "On" : "Off"}
                             </button>
-                            <button type="button" onClick={() => void mutate(`/api/extensions/bots/${bot.id}/delete`, `del-${bot.id}`)} className="rounded border border-border p-1 hover:text-red-500">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                void mutate(
+                                  `/api/extensions/bots/${bot.id}/delete`,
+                                  `del-${bot.id}`,
+                                )
+                              }
+                              className="rounded border border-border p-1 hover:text-error"
+                            >
                               <Trash2 className="size-3.5" />
                             </button>
                           </div>
                         </div>
-                        {bot.description ? <p className="mt-1.5 text-[11px] text-muted-foreground">{bot.description}</p> : null}
+                        {bot.description ? (
+                          <p className="mt-1.5 text-2xs text-muted-foreground">{bot.description}</p>
+                        ) : null}
                       </div>
                     ))}
                   </div>
@@ -818,8 +1243,10 @@ export const SidebarBots = memo(function SidebarBots() {
                     key={c.id}
                     type="button"
                     onClick={() => setBotCat(c.id)}
-                    className={`rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${
-                      botCat === c.id ? "border-primary bg-primary/15 text-foreground" : "border-border text-muted-foreground hover:bg-accent"
+                    className={`rounded-full border px-2.5 py-0.5 text-2xs font-medium ${
+                      botCat === c.id
+                        ? "border-primary bg-primary/15 text-foreground"
+                        : "border-border text-muted-foreground hover:bg-accent"
                     }`}
                   >
                     {c.label}
@@ -837,18 +1264,32 @@ export const SidebarBots = memo(function SidebarBots() {
                     <div className="flex items-center gap-2.5">
                       <MascotAvatar avatar={`mascot:${tpl.mascot}`} size="md" alt={tpl.name} />
                       <div className="min-w-0">
-                        <div className="truncate text-xs font-semibold text-foreground">{tpl.name}</div>
-                        <div className="text-[10px] capitalize text-muted-foreground">{tpl.category}</div>
+                        <div className="truncate text-xs font-semibold text-foreground">
+                          {tpl.name}
+                        </div>
+                        <div className="text-3xs capitalize text-muted-foreground">
+                          {tpl.category}
+                        </div>
                       </div>
                     </div>
-                    <p className="line-clamp-2 text-[11px] text-muted-foreground">{tpl.line}</p>
-                    {(tpl.connectors.length > 0 || tpl.skills.length > 0) ? (
+                    <p className="line-clamp-2 text-2xs text-muted-foreground">{tpl.line}</p>
+                    {tpl.connectors.length > 0 || tpl.skills.length > 0 ? (
                       <div className="flex flex-wrap gap-1">
                         {tpl.connectors.map((c) => (
-                          <span key={c} className="rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">{c}</span>
+                          <span
+                            key={c}
+                            className="rounded bg-muted px-1.5 py-0.5 text-3xs text-muted-foreground"
+                          >
+                            {c}
+                          </span>
                         ))}
                         {tpl.skills.map((s) => (
-                          <span key={s} className="rounded border border-border px-1.5 py-0.5 font-mono text-[9px] text-muted-foreground">{s}</span>
+                          <span
+                            key={s}
+                            className="rounded border border-border px-1.5 py-0.5 font-mono text-4xs text-muted-foreground"
+                          >
+                            {s}
+                          </span>
                         ))}
                       </div>
                     ) : null}
@@ -892,7 +1333,8 @@ export const PluginsPage = memo(function PluginsPage() {
   const filteredPlugins = (state?.plugins ?? []).filter((p) => {
     const catOk = pluginCat === "all" || p.category === pluginCat;
     const q = pluginSearch.trim().toLowerCase();
-    const searchOk = !q || p.name.toLowerCase().includes(q) || p.description.toLowerCase().includes(q);
+    const searchOk =
+      !q || p.name.toLowerCase().includes(q) || p.description.toLowerCase().includes(q);
     return catOk && searchOk;
   });
 
@@ -904,7 +1346,7 @@ export const PluginsPage = memo(function PluginsPage() {
   };
 
   return (
-    <SidebarInset className="flex h-dvh flex-col overflow-hidden bg-background">
+    <SidebarInset className="flex h-dvh flex-col overflow-hidden">
       <div className="flex h-12 shrink-0 items-center justify-between gap-3 border-b border-border/60 px-4">
         <div className="flex items-center gap-3">
           <button
@@ -934,17 +1376,21 @@ export const PluginsPage = memo(function PluginsPage() {
         {/* Second sidebar next to the main sidebar */}
         <nav className="w-52 shrink-0 overflow-y-auto border-r border-border/60 p-2.5">
           <div className="flex flex-col gap-0.5">
-            {([
-              { id: "plugins", label: `Installed (${state?.plugins.length ?? 0})`, icon: Puzzle },
-              { id: "templates", label: "Templates (10)", icon: Plus },
-              { id: "themes", label: "Themes", icon: Palette },
-            ] as const).map((item) => (
+            {(
+              [
+                { id: "plugins", label: `Installed (${state?.plugins.length ?? 0})`, icon: Puzzle },
+                { id: "templates", label: "Templates (10)", icon: Plus },
+                { id: "themes", label: "Themes", icon: Palette },
+              ] as const
+            ).map((item) => (
               <button
                 key={item.id}
                 type="button"
                 onClick={() => setSection(item.id)}
                 className={`flex items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-xs font-medium ${
-                  section === item.id ? "bg-accent text-foreground" : "text-muted-foreground hover:bg-accent/50 hover:text-foreground"
+                  section === item.id
+                    ? "bg-accent text-foreground"
+                    : "text-muted-foreground hover:bg-accent/50 hover:text-foreground"
                 }`}
               >
                 <item.icon className="size-3.5" />
@@ -954,7 +1400,7 @@ export const PluginsPage = memo(function PluginsPage() {
           </div>
           {section === "plugins" ? (
             <>
-              <div className="mb-1 mt-4 px-2 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+              <div className="mb-1 mt-4 px-2 text-3xs font-semibold uppercase tracking-wider text-muted-foreground">
                 Categories
               </div>
               <div className="flex flex-col gap-0.5">
@@ -966,7 +1412,9 @@ export const PluginsPage = memo(function PluginsPage() {
                       type="button"
                       onClick={() => setPluginCat(cat.id)}
                       className={`flex items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-xs ${
-                        pluginCat === cat.id ? "bg-accent font-medium text-foreground" : "text-muted-foreground hover:bg-accent/50 hover:text-foreground"
+                        pluginCat === cat.id
+                          ? "bg-accent font-medium text-foreground"
+                          : "text-muted-foreground hover:bg-accent/50 hover:text-foreground"
                       }`}
                     >
                       <Icon className="size-3.5" />
@@ -979,197 +1427,261 @@ export const PluginsPage = memo(function PluginsPage() {
           ) : null}
         </nav>
 
-      <div className="flex-1 overflow-y-auto px-6 py-5">
-        {section === "plugins" ? (
-          <div className="mx-auto max-w-5xl">
-            <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-              <p className="text-xs text-muted-foreground">
-                Loaded from <code className="rounded bg-muted px-1 py-0.5">{state?.pluginsDir ?? "~/.t3/plugins"}</code>.
-                Enabled overlay plugins float on top of the screen.
-              </p>
-              <input
-                value={pluginSearch}
-                onChange={(e) => setPluginSearch(e.target.value)}
-                placeholder="Search plugins..."
-                className="w-60 rounded-md border border-border bg-background px-3 py-1.5 text-xs outline-none focus:border-primary"
-              />
-            </div>
-
-            {filteredPlugins.length === 0 ? (
-              <div className="rounded-xl border border-dashed border-border p-10 text-center text-xs text-muted-foreground">
-                No plugins in this category yet. Switch to <strong>Templates</strong> to scaffold one.
+        <div className="scrollbar-gutter-both flex-1 overflow-y-auto px-6 py-5">
+          {section === "plugins" ? (
+            <div className="mx-auto max-w-5xl">
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+                <p className="text-xs text-muted-foreground">
+                  Loaded from{" "}
+                  <code className="rounded bg-muted px-1 py-0.5">
+                    {state?.pluginsDir ?? "~/.t3/plugins"}
+                  </code>
+                  . Enabled overlay plugins float on top of the screen.
+                </p>
+                <input
+                  value={pluginSearch}
+                  onChange={(e) => setPluginSearch(e.target.value)}
+                  placeholder="Search plugins..."
+                  className="w-60 rounded-md border border-border bg-background px-3 py-1.5 text-xs outline-none focus:border-primary"
+                />
               </div>
-            ) : (
-              <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-                {filteredPlugins.map((plugin) => {
-                  const Icon = CATEGORY_ICONS[plugin.category] ?? Puzzle;
-                  return (
-                    <div key={plugin.id} className="rounded-xl border border-border p-4 text-xs">
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="flex min-w-0 items-start gap-3">
-                          <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-muted text-foreground">
-                            {plugin.icon === "battery" ? <BatteryCharging className="size-5 text-emerald-500" /> : <Icon className="size-5" />}
-                          </span>
-                          <div className="min-w-0">
-                            <div className="flex flex-wrap items-center gap-1.5 text-sm font-semibold text-foreground">
-                              <span>{plugin.name}</span>
-                              <span className="text-[11px] font-normal text-muted-foreground">v{plugin.version}</span>
+
+              {filteredPlugins.length === 0 ? (
+                <div className="rounded-xl border border-dashed border-border p-10 text-center text-xs text-muted-foreground">
+                  No plugins in this category yet. Switch to <strong>Templates</strong> to scaffold
+                  one.
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                  {filteredPlugins.map((plugin) => {
+                    const Icon = CATEGORY_ICONS[plugin.category] ?? Puzzle;
+                    return (
+                      <div key={plugin.id} className="rounded-xl border border-border p-4 text-xs">
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="flex min-w-0 items-start gap-3">
+                            <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-muted text-foreground">
+                              {plugin.icon === "battery" ? (
+                                <BatteryCharging className="size-5 text-success" />
+                              ) : (
+                                <Icon className="size-5" />
+                              )}
+                            </span>
+                            <div className="min-w-0">
+                              <div className="flex flex-wrap items-center gap-1.5 text-sm font-semibold text-foreground">
+                                <span>{plugin.name}</span>
+                                <span className="text-2xs font-normal text-muted-foreground">
+                                  v{plugin.version}
+                                </span>
+                              </div>
+                              <div className="mt-1 flex flex-wrap gap-1">
+                                <span className="rounded bg-muted px-1.5 py-0.5 text-3xs text-muted-foreground">
+                                  {plugin.type}
+                                </span>
+                                <span className="rounded bg-muted px-1.5 py-0.5 font-mono text-3xs text-muted-foreground">
+                                  {plugin.fingerprint}
+                                </span>
+                              </div>
+                              <p className="mt-2 text-xs text-muted-foreground">
+                                {plugin.description}
+                              </p>
+                              {plugin.permissions.length > 0 ? (
+                                <div className="mt-2 flex flex-wrap gap-1">
+                                  {plugin.permissions.map((perm) => (
+                                    <span
+                                      key={perm}
+                                      className="rounded border border-border px-1.5 py-0.5 font-mono text-3xs text-muted-foreground"
+                                    >
+                                      {perm}
+                                    </span>
+                                  ))}
+                                </div>
+                              ) : null}
+                              {plugin.snapshot ? (
+                                <div className="mt-2 rounded-lg bg-muted/60 px-2.5 py-1.5 text-xs">
+                                  <span
+                                    className={`font-semibold ${toneClass(plugin.snapshot.tone)}`}
+                                  >
+                                    {plugin.snapshot.value}
+                                  </span>
+                                  {plugin.snapshot.detail ? (
+                                    <span className="ml-2 text-muted-foreground">
+                                      {plugin.snapshot.detail}
+                                    </span>
+                                  ) : null}
+                                </div>
+                              ) : null}
+                              {plugin.needsApproval ? (
+                                <div className="mt-2 flex items-center gap-1 text-2xs text-warning">
+                                  <ShieldAlert className="size-3.5" />
+                                  Code changed. Approve fingerprint to run.
+                                </div>
+                              ) : null}
+                              {plugin.error ? (
+                                <div className="mt-1 text-2xs text-error">{plugin.error}</div>
+                              ) : null}
                             </div>
-                            <div className="mt-1 flex flex-wrap gap-1">
-                              <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">{plugin.type}</span>
-                              <span className="rounded bg-muted px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">{plugin.fingerprint}</span>
-                            </div>
-                            <p className="mt-2 text-xs text-muted-foreground">{plugin.description}</p>
-                            {plugin.permissions.length > 0 ? (
-                              <div className="mt-2 flex flex-wrap gap-1">
-                                {plugin.permissions.map((perm) => (
-                                  <span key={perm} className="rounded border border-border px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">{perm}</span>
-                                ))}
-                              </div>
-                            ) : null}
-                            {plugin.snapshot ? (
-                              <div className="mt-2 rounded-lg bg-muted/60 px-2.5 py-1.5 text-xs">
-                                <span className={`font-semibold ${toneClass(plugin.snapshot.tone)}`}>{plugin.snapshot.value}</span>
-                                {plugin.snapshot.detail ? <span className="ml-2 text-muted-foreground">{plugin.snapshot.detail}</span> : null}
-                              </div>
-                            ) : null}
-                            {plugin.needsApproval ? (
-                              <div className="mt-2 flex items-center gap-1 text-[11px] text-amber-500">
-                                <ShieldAlert className="size-3.5" />
-                                Code changed — approve fingerprint to run.
-                              </div>
-                            ) : null}
-                            {plugin.error ? <div className="mt-1 text-[11px] text-red-500">{plugin.error}</div> : null}
+                          </div>
+                          <div className="flex shrink-0 flex-col gap-1.5">
+                            {plugin.enabled && !plugin.needsApproval ? (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  void mutate(
+                                    `/api/extensions/plugins/${plugin.id}/disable`,
+                                    plugin.id,
+                                  )
+                                }
+                                className="rounded-md border border-border px-3 py-1 text-xs font-medium hover:bg-accent"
+                              >
+                                Disable
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  void mutate(
+                                    `/api/extensions/plugins/${plugin.id}/enable`,
+                                    plugin.id,
+                                  )
+                                }
+                                className="rounded-md bg-primary px-3 py-1 text-xs font-medium text-primary-foreground hover:opacity-90"
+                              >
+                                {plugin.needsApproval ? "Approve" : "Enable"}
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() =>
+                                void mutate(
+                                  `/api/extensions/plugins/${plugin.id}/refresh`,
+                                  plugin.id,
+                                )
+                              }
+                              className="rounded-md border border-border px-3 py-1 text-xs text-muted-foreground hover:bg-accent hover:text-foreground"
+                            >
+                              Refresh
+                            </button>
                           </div>
                         </div>
-                        <div className="flex shrink-0 flex-col gap-1.5">
-                          {plugin.enabled && !plugin.needsApproval ? (
-                            <button
-                              type="button"
-                              onClick={() => void mutate(`/api/extensions/plugins/${plugin.id}/disable`, plugin.id)}
-                              className="rounded-md border border-border px-3 py-1 text-xs font-medium hover:bg-accent"
-                            >
-                              Disable
-                            </button>
-                          ) : (
-                            <button
-                              type="button"
-                              onClick={() => void mutate(`/api/extensions/plugins/${plugin.id}/enable`, plugin.id)}
-                              className="rounded-md bg-primary px-3 py-1 text-xs font-medium text-primary-foreground hover:opacity-90"
-                            >
-                              {plugin.needsApproval ? "Approve" : "Enable"}
-                            </button>
-                          )}
-                          <button
-                            type="button"
-                            onClick={() => void mutate(`/api/extensions/plugins/${plugin.id}/refresh`, plugin.id)}
-                            className="rounded-md border border-border px-3 py-1 text-xs text-muted-foreground hover:bg-accent hover:text-foreground"
-                          >
-                            Refresh
-                          </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          ) : null}
+
+          {section === "templates" ? (
+            <div className="mx-auto max-w-5xl">
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+                <p className="text-xs text-muted-foreground">
+                  All 10 Orca authoring templates. Content-only plugins enable instantly; code
+                  plugins require fingerprint approval.
+                </p>
+                <input
+                  value={newPluginName}
+                  onChange={(e) => setNewPluginName(e.target.value)}
+                  placeholder="Plugin name (optional)"
+                  className="w-60 rounded-md border border-border bg-background px-3 py-1.5 text-xs outline-none focus:border-primary"
+                />
+              </div>
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
+                {(state?.pluginTemplates ?? []).map((tpl) => {
+                  const Icon = CATEGORY_ICONS[tpl.category] ?? Puzzle;
+                  return (
+                    <button
+                      key={tpl.id}
+                      type="button"
+                      onClick={() => void createPluginFromTemplate(tpl.id)}
+                      disabled={busyId === `tpl-${tpl.id}`}
+                      className="flex flex-col gap-2 rounded-xl border border-border p-4 text-left transition-colors hover:border-primary/50 hover:bg-accent/40 disabled:opacity-50"
+                    >
+                      <div className="flex items-center gap-2.5">
+                        <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted text-foreground">
+                          <Icon className="size-4" />
+                        </span>
+                        <div>
+                          <div className="text-sm font-semibold text-foreground">{tpl.name}</div>
+                          <div className="flex items-center gap-1.5 text-3xs text-muted-foreground">
+                            <span className="font-mono">{tpl.id}</span>
+                            <span>·</span>
+                            <span>{tpl.contentOnly ? "content-only" : "code"}</span>
+                          </div>
                         </div>
                       </div>
-                    </div>
+                      <p className="text-xs text-muted-foreground">{tpl.description}</p>
+                    </button>
                   );
                 })}
               </div>
-            )}
-          </div>
-        ) : null}
-
-        {section === "templates" ? (
-          <div className="mx-auto max-w-5xl">
-            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-              <p className="text-xs text-muted-foreground">
-                All 10 Orca authoring templates. Content-only plugins enable instantly; code plugins require fingerprint approval.
-              </p>
-              <input
-                value={newPluginName}
-                onChange={(e) => setNewPluginName(e.target.value)}
-                placeholder="Plugin name (optional)"
-                className="w-60 rounded-md border border-border bg-background px-3 py-1.5 text-xs outline-none focus:border-primary"
-              />
             </div>
-            <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
-              {(state?.pluginTemplates ?? []).map((tpl) => {
-                const Icon = CATEGORY_ICONS[tpl.category] ?? Puzzle;
-                return (
-                  <button
-                    key={tpl.id}
-                    type="button"
-                    onClick={() => void createPluginFromTemplate(tpl.id)}
-                    disabled={busyId === `tpl-${tpl.id}`}
-                    className="flex flex-col gap-2 rounded-xl border border-border p-4 text-left transition-colors hover:border-primary/50 hover:bg-accent/40 disabled:opacity-50"
-                  >
-                    <div className="flex items-center gap-2.5">
-                      <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted text-foreground">
-                        <Icon className="size-4" />
-                      </span>
-                      <div>
-                        <div className="text-sm font-semibold text-foreground">{tpl.name}</div>
-                        <div className="flex items-center gap-1.5 text-[10px] text-muted-foreground">
-                          <span className="font-mono">{tpl.id}</span>
-                          <span>·</span>
-                          <span>{tpl.contentOnly ? "content-only" : "code"}</span>
+          ) : null}
+
+          {section === "themes" ? (
+            <div className="mx-auto max-w-5xl">
+              <p className="mb-4 text-xs text-muted-foreground">
+                Click any theme to apply it across the app.
+              </p>
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                {(state?.themePresets ?? []).map((preset) => {
+                  const active = state?.activeTheme === preset.id;
+                  return (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      onClick={() =>
+                        void mutate("/api/extensions/theme", `theme-${preset.id}`, {
+                          themeId: preset.id,
+                        })
+                      }
+                      className={`flex flex-col gap-3 rounded-xl border p-4 text-left transition-all ${
+                        active
+                          ? "border-primary ring-2 ring-primary/30"
+                          : "border-border hover:border-primary/40 hover:bg-accent/30"
+                      }`}
+                    >
+                      <div
+                        className="flex h-28 flex-col justify-between rounded-lg border border-border/50 p-3"
+                        style={{ backgroundColor: preset.bg, color: preset.fg }}
+                      >
+                        <div className="flex items-center justify-between">
+                          <span className="text-sm font-semibold">{preset.name}</span>
+                          <span
+                            className="size-4 rounded-full"
+                            style={{ backgroundColor: preset.accent }}
+                          />
+                        </div>
+                        <div className="flex gap-1.5">
+                          <span
+                            className="h-2 w-12 rounded-full opacity-40"
+                            style={{ backgroundColor: preset.fg }}
+                          />
+                          <span
+                            className="h-2 w-8 rounded-full"
+                            style={{ backgroundColor: preset.accent }}
+                          />
                         </div>
                       </div>
-                    </div>
-                    <p className="text-xs text-muted-foreground">{tpl.description}</p>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        ) : null}
-
-        {section === "themes" ? (
-          <div className="mx-auto max-w-5xl">
-            <p className="mb-4 text-xs text-muted-foreground">
-              Click any theme to apply it across the app.
-            </p>
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {(state?.themePresets ?? []).map((preset) => {
-                const active = state?.activeTheme === preset.id;
-                return (
-                  <button
-                    key={preset.id}
-                    type="button"
-                    onClick={() => void mutate("/api/extensions/theme", `theme-${preset.id}`, { themeId: preset.id })}
-                    className={`flex flex-col gap-3 rounded-xl border p-4 text-left transition-all ${
-                      active ? "border-primary ring-2 ring-primary/30" : "border-border hover:border-primary/40 hover:bg-accent/30"
-                    }`}
-                  >
-                    <div
-                      className="flex h-28 flex-col justify-between rounded-lg border border-border/50 p-3"
-                      style={{ backgroundColor: preset.bg, color: preset.fg }}
-                    >
-                      <div className="flex items-center justify-between">
-                        <span className="text-sm font-semibold">{preset.name}</span>
-                        <span className="size-4 rounded-full" style={{ backgroundColor: preset.accent }} />
-                      </div>
-                      <div className="flex gap-1.5">
-                        <span className="h-2 w-12 rounded-full opacity-40" style={{ backgroundColor: preset.fg }} />
-                        <span className="h-2 w-8 rounded-full" style={{ backgroundColor: preset.accent }} />
-                      </div>
-                    </div>
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="font-medium capitalize text-muted-foreground">{preset.mode}</span>
-                      {active ? (
-                        <span className="flex items-center gap-1 font-medium text-primary">
-                          <Check className="size-3.5" />
-                          Active
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="font-medium capitalize text-muted-foreground">
+                          {preset.mode}
                         </span>
-                      ) : (
-                        <span className="text-muted-foreground">Apply</span>
-                      )}
-                    </div>
-                  </button>
-                );
-              })}
+                        {active ? (
+                          <span className="flex items-center gap-1 font-medium text-primary">
+                            <Check className="size-3.5" />
+                            Active
+                          </span>
+                        ) : (
+                          <span className="text-muted-foreground">Apply</span>
+                        )}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
-          </div>
-        ) : null}
-      </div>
+          ) : null}
+        </div>
       </div>
     </SidebarInset>
   );

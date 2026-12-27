@@ -280,7 +280,10 @@ export function ThreadRouteView({
 
   if (embedded) {
     return (
-      <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden" inert={background}>
+      <div
+        className="flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
+        inert={background}
+      >
         <BackgroundThreadContext value={background}>
           <HiddenThreadContext value={background}>{view}</HiddenThreadContext>
         </BackgroundThreadContext>
