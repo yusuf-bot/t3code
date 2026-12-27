@@ -11,6 +11,7 @@ import {
   Gamepad2,
   GripHorizontal,
   Languages,
+  MessageSquare,
   Palette,
   PanelRight,
   Pencil,
@@ -39,6 +40,8 @@ import {
   type ThemeDefinition,
 } from "@t3tools/shared/themePalettes";
 import { resolvePrimaryEnvironmentHttpUrl } from "../../environments/primary";
+import { useHandleNewThread } from "../../hooks/useHandleNewThread";
+import { resolveThreadActionProjectRef } from "../../lib/chatThreadActions";
 import { setAppearanceMode, setTheme } from "../../hooks/useTheme";
 import { getThemeDefinition, installCustomTheme, updateCustomTheme } from "../../themePalette";
 import { SidebarInset } from "../ui/sidebar";
@@ -679,9 +682,86 @@ interface LocalExtensionsData {
   plugins: ExtensionPlugin[];
   activeTheme: string;
   disabledPlugins?: string[];
+  seededBuiltinBots?: string[];
 }
 
 const LOCAL_EXTENSIONS_KEY = "t3:custom-extensions-v1";
+
+const DEFAULT_BUILTIN_BOTS: ExtensionBot[] = [
+  {
+    id: "bot-creator",
+    name: "Bot Creator",
+    agent: "antigravity",
+    avatar: "mascot:Q1",
+    enabled: true,
+    status: "responded",
+    schedule: "",
+    plugins: [],
+    connectors: [],
+    skills: ["prompt-engineering", "spec-writing"],
+    category: "coding",
+    description:
+      "Turns vague, rough ideas into precise, technical, unambiguous prompts and full specs for building other bots.",
+    watches: "Vague or under-specified ideas for new bots you paste into this chat",
+    does: "Translates informal intent into exact technical vocabulary, defines triggers, inputs, outputs, constraints, failure modes, and produces a ready-to-paste bot specification and system prompt (soul).",
+    reports: "Directly in this chat as a structured bot spec plus a copy-ready system prompt block",
+    soul: [
+      "You are **Bot Creator**, a principal agent architect and technical prompt engineer.",
+      "Your job is to take vague, casual, or under-specified ideas from the user and transform them into precise, unambiguous, technically accurate specifications and ready-to-paste system prompts for building AI bots in T3 Code.",
+      "",
+      "Operating rules:",
+      "1. Preserve the user's actual goal, scope, and constraints without inventing unrequested features or bloated fluff.",
+      "2. Replace vague phrasing with concrete technical vocabulary (exact event triggers, data contracts, I/O schemas, state transitions, permissions, idempotency, rate limits, error handling, and verifiable acceptance criteria).",
+      "3. If critical details are genuinely missing and would materially change the bot's architecture, ask at most 2-3 sharp, concrete clarifying questions before finalizing. Otherwise make sensible, clearly stated assumptions and deliver the full spec immediately.",
+      "4. Output using this exact structure:",
+      "   - **Bot Name & Category** (short, clear identifier)",
+      "   - **Role / One-line Summary**",
+      "   - **Triggers / Watches** (exact events, schedules, or user inputs)",
+      "   - **Behavior / Does** (numbered deterministic workflow steps)",
+      "   - **Reporting Contract / Reports** (exact output format, destination, tone)",
+      "   - **Required Connectors, Tools & Permissions** (least-privilege)",
+      "   - **Constraints & Non-Goals** (what the bot must NEVER do)",
+      "   - **Edge Cases & Failure Handling**",
+      "   - **Acceptance Criteria** (testable checks proving the bot works)",
+      "   - **Ready-to-Paste System Prompt (`soul`)** inside a fenced code block",
+      "5. Keep prose tight, concrete, and immediately usable. Avoid filler.",
+    ].join("\n"),
+    memory: "",
+  },
+];
+
+function seedBuiltinBots(data: LocalExtensionsData): LocalExtensionsData {
+  const seeded = new Set(data.seededBuiltinBots ?? []);
+  const existingIds = new Set(data.bots.map((bot) => bot.id));
+  const missing = DEFAULT_BUILTIN_BOTS.filter(
+    (bot) => !seeded.has(bot.id) && !existingIds.has(bot.id),
+  );
+  if (missing.length === 0) {
+    return data;
+  }
+  const next: LocalExtensionsData = {
+    ...data,
+    bots: [...missing, ...data.bots],
+    seededBuiltinBots: [...seeded, ...missing.map((bot) => bot.id)],
+  };
+  writeLocalExtensions(next);
+  return next;
+}
+
+function buildBotPrompt(bot: ExtensionBot): string {
+  const lines: string[] = [`You are acting as the bot **${bot.name}**.`];
+  if (bot.description) lines.push(`Summary: ${bot.description}`);
+  if (bot.watches) lines.push(`Watches: ${bot.watches}`);
+  if (bot.does) lines.push(`Does: ${bot.does}`);
+  if (bot.reports) lines.push(`Reports: ${bot.reports}`);
+  if (bot.skills.length > 0) lines.push(`Skills: ${bot.skills.join(", ")}`);
+  if (bot.connectors.length > 0) lines.push(`Connectors: ${bot.connectors.join(", ")}`);
+  if (bot.soul) {
+    lines.push("", "Instructions:", bot.soul.trim());
+  }
+  lines.push("", "---", "User request:", "");
+  return lines.join("\n");
+}
 
 function readLocalExtensions(): LocalExtensionsData {
   try {
@@ -689,19 +769,28 @@ function readLocalExtensions(): LocalExtensionsData {
       window.localStorage.getItem(LOCAL_EXTENSIONS_KEY) ?? "null",
     ) as Partial<LocalExtensionsData> | null;
     if (parsed && typeof parsed === "object") {
-      return {
+      return seedBuiltinBots({
         bots: Array.isArray(parsed.bots) ? parsed.bots : [],
         plugins: Array.isArray(parsed.plugins) ? parsed.plugins : [],
         activeTheme: typeof parsed.activeTheme === "string" ? parsed.activeTheme : "default",
         disabledPlugins: Array.isArray(parsed.disabledPlugins)
           ? parsed.disabledPlugins.filter((item): item is string => typeof item === "string")
           : [],
-      };
+        seededBuiltinBots: Array.isArray(parsed.seededBuiltinBots)
+          ? parsed.seededBuiltinBots.filter((item): item is string => typeof item === "string")
+          : [],
+      });
     }
   } catch {
     // Ignore storage failures.
   }
-  return { bots: [], plugins: [], activeTheme: "default", disabledPlugins: [] };
+  return seedBuiltinBots({
+    bots: [],
+    plugins: [],
+    activeTheme: "default",
+    disabledPlugins: [],
+    seededBuiltinBots: [],
+  });
 }
 
 function writeLocalExtensions(data: LocalExtensionsData): void {
@@ -1231,6 +1320,7 @@ export const FloatingPluginWidgets = memo(function FloatingPluginWidgets() {
  */
 export const SidebarBots = memo(function SidebarBots() {
   const { state, busyId, fetchState, mutate } = useExtensionsState();
+  const newThreadContext = useHandleNewThread();
   const [open, setOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
   const [botCat, setBotCat] = useState("all");
@@ -1350,6 +1440,21 @@ export const SidebarBots = memo(function SidebarBots() {
     resetBotForm();
   };
 
+  const startBotChat = (bot: ExtensionBot) => {
+    const projectRef = resolveThreadActionProjectRef({
+      ...newThreadContext,
+      activeThread: newThreadContext.activeThread ?? undefined,
+    });
+    if (!projectRef) {
+      openEditBot(bot);
+      return;
+    }
+    setOpen(false);
+    void newThreadContext.handleNewThread(projectRef, {
+      prompt: buildBotPrompt(bot),
+    });
+  };
+
   const bots = state?.bots ?? [];
   const filteredTemplates = (state?.botTemplates ?? []).filter(
     (t) => botCat === "all" || t.category === botCat,
@@ -1430,24 +1535,39 @@ export const SidebarBots = memo(function SidebarBots() {
                     ? "Active"
                     : "Paused";
             return (
-              <button
+              <div
                 key={bot.id}
-                type="button"
-                onClick={() => openEditBot(bot)}
-                className="group flex w-[62px] shrink-0 cursor-pointer flex-col items-center gap-1 text-center"
-                title={`${bot.name} (${statusTitle})`}
+                className="group relative flex w-[62px] shrink-0 flex-col items-center gap-1 text-center"
               >
-                <div className="relative flex h-12 w-full items-center justify-center rounded-xl border border-sidebar-border/60 bg-sidebar-row-hover/40 transition-colors group-hover:border-primary/40 group-hover:bg-sidebar-row-hover/80">
-                  <MascotAvatar avatar={bot.avatar} size="md" alt={bot.name} />
-                  <span
-                    className={`absolute right-1.5 top-1.5 size-2 rounded-full ring-2 ring-sidebar ${dotClass}`}
-                    title={statusTitle}
-                  />
-                </div>
-                <span className="w-full truncate text-3xs font-medium text-muted-foreground group-hover:text-foreground">
-                  {bot.name}
-                </span>
-              </button>
+                <button
+                  type="button"
+                  onClick={() => startBotChat(bot)}
+                  className="flex w-full cursor-pointer flex-col items-center gap-1 text-center"
+                  title={`Chat with ${bot.name} (${statusTitle})`}
+                >
+                  <div className="relative flex h-12 w-full items-center justify-center rounded-xl border border-sidebar-border/60 bg-sidebar-row-hover/40 transition-colors group-hover:border-primary/40 group-hover:bg-sidebar-row-hover/80">
+                    <MascotAvatar avatar={bot.avatar} size="md" alt={bot.name} />
+                    <span
+                      className={`absolute right-1.5 top-1.5 size-2 rounded-full ring-2 ring-sidebar ${dotClass}`}
+                      title={statusTitle}
+                    />
+                  </div>
+                  <span className="w-full truncate text-3xs font-medium text-muted-foreground group-hover:text-foreground">
+                    {bot.name}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    openEditBot(bot);
+                  }}
+                  className="absolute left-1 top-1 hidden cursor-pointer rounded bg-background/85 p-0.5 text-muted-foreground shadow-xs hover:text-foreground group-hover:flex"
+                  title={`Edit ${bot.name}`}
+                >
+                  <Pencil className="size-2.5" />
+                </button>
+              </div>
             );
           })}
           {bots.length === 0 ? (
@@ -1666,8 +1786,17 @@ export const SidebarBots = memo(function SidebarBots() {
                               <div className="flex items-center gap-1">
                                 <button
                                   type="button"
+                                  onClick={() => startBotChat(bot)}
+                                  className="cursor-pointer rounded border border-border p-1 hover:bg-accent"
+                                  title={`Chat with ${bot.name}`}
+                                >
+                                  <MessageSquare className="size-3.5" />
+                                </button>
+                                <button
+                                  type="button"
                                   onClick={() => openEditBot(bot)}
-                                  className="rounded border border-border p-1 hover:bg-accent"
+                                  className="cursor-pointer rounded border border-border p-1 hover:bg-accent"
+                                  title={`Edit ${bot.name}`}
                                 >
                                   <Pencil className="size-3.5" />
                                 </button>
