@@ -28,9 +28,19 @@ import {
   X,
 } from "lucide-react";
 import { memo, useCallback, useEffect, useRef, useState, type ComponentType } from "react";
+import { createPortal } from "react-dom";
 
 import { useNavigate } from "@tanstack/react-router";
+import {
+  BUILT_IN_THEMES,
+  T3_CODE_DARK_THEME_COLORS,
+  T3_CODE_LIGHT_THEME_COLORS,
+  type ThemeColors,
+  type ThemeDefinition,
+} from "@t3tools/shared/themePalettes";
 import { resolvePrimaryEnvironmentHttpUrl } from "../../environments/primary";
+import { setAppearanceMode, setTheme } from "../../hooks/useTheme";
+import { getThemeDefinition, installCustomTheme, updateCustomTheme } from "../../themePalette";
 import { SidebarInset } from "../ui/sidebar";
 import { useNavigateToMainApp } from "./mainAppLocation";
 import orcaBotTemplates from "./orca-bot-templates.json";
@@ -123,6 +133,8 @@ interface ThemePreset {
   fg: string;
   accent: string;
   mode: string;
+  kind?: "default" | "builtin" | "custom";
+  colors?: ThemeColors;
 }
 
 interface ExtensionsState {
@@ -247,9 +259,398 @@ const ORCA_PLUGIN_TEMPLATES: PluginTemplate[] = [
     contentOnly: false,
     description: "Reacts to agent and workspace lifecycle events.",
   },
+  {
+    id: "battery-widget",
+    name: "t3os-1 Battery Widget",
+    category: "machines",
+    contentOnly: false,
+    description: "Live battery percentage, charging status, and screen toggle for t3os-1.",
+  },
 ];
 
+interface OrcaThemeSource {
+  id: string;
+  name: string;
+  mode: "light" | "dark";
+  tokens: Record<string, string>;
+}
+
+// Theme token maps copied from Orca's bundled theme packs
+// (resources/plugins/launch/stablyai.orca-github-vscode-theme and orca-vscode-default-themes).
+const ORCA_THEME_SOURCES: OrcaThemeSource[] = [
+  {
+    id: "orca-github-dark-default",
+    name: "GitHub Dark Default",
+    mode: "dark",
+    tokens: {
+      "--background": "#0d1117",
+      "--editor-surface": "#0d1117",
+      "--card": "#010409",
+      "--popover": "#161b22",
+      "--primary": "#238636",
+      "--secondary": "#282e33",
+      "--muted": "#0d1117",
+      "--accent": "#171b22",
+      "--border": "#30363d",
+      "--input": "#30363d",
+      "--sidebar": "#010409",
+      "--sidebar-border": "#30363d",
+      "--foreground": "#e6edf3",
+      "--primary-foreground": "#ffffff",
+      "--secondary-foreground": "#c9d1d9",
+      "--muted-foreground": "#7d8590",
+      "--accent-foreground": "#e6edf3",
+      "--ring": "#1f6feb",
+      "--sidebar-foreground": "#e6edf3",
+    },
+  },
+  {
+    id: "orca-github-dark-dimmed",
+    name: "GitHub Dark Dimmed",
+    mode: "dark",
+    tokens: {
+      "--background": "#22272e",
+      "--editor-surface": "#22272e",
+      "--card": "#1c2128",
+      "--popover": "#2d333b",
+      "--primary": "#347d39",
+      "--secondary": "#3d444d",
+      "--muted": "#22272e",
+      "--accent": "#292e36",
+      "--border": "#444c56",
+      "--input": "#444c56",
+      "--sidebar": "#1c2128",
+      "--sidebar-border": "#444c56",
+      "--foreground": "#adbac7",
+      "--primary-foreground": "#ffffff",
+      "--secondary-foreground": "#adbac7",
+      "--muted-foreground": "#848f9b",
+      "--accent-foreground": "#adbac7",
+      "--ring": "#316dca",
+      "--sidebar-foreground": "#adbac7",
+    },
+  },
+  {
+    id: "orca-github-dark-high-contrast",
+    name: "GitHub Dark High Contrast",
+    mode: "dark",
+    tokens: {
+      "--background": "#0a0c10",
+      "--editor-surface": "#0a0c10",
+      "--card": "#010409",
+      "--popover": "#272b33",
+      "--primary": "#09b43a",
+      "--secondary": "#4c525d",
+      "--muted": "#0a0c10",
+      "--accent": "#191c21",
+      "--border": "#7a828e",
+      "--input": "#7a828e",
+      "--sidebar": "#010409",
+      "--sidebar-border": "#7a828e",
+      "--foreground": "#f0f3f6",
+      "--primary-foreground": "#0a0c10",
+      "--secondary-foreground": "#f0f3f6",
+      "--muted-foreground": "#f0f3f6",
+      "--accent-foreground": "#f0f3f6",
+      "--ring": "#409eff",
+      "--sidebar-foreground": "#f0f3f6",
+    },
+  },
+  {
+    id: "orca-github-light-default",
+    name: "GitHub Light Default",
+    mode: "light",
+    tokens: {
+      "--background": "#ffffff",
+      "--editor-surface": "#ffffff",
+      "--card": "#f6f8fa",
+      "--popover": "#ffffff",
+      "--primary": "#1f883d",
+      "--secondary": "#ebecf0",
+      "--muted": "#ffffff",
+      "--accent": "#f4f6f8",
+      "--border": "#d0d7de",
+      "--input": "#d0d7de",
+      "--sidebar": "#f6f8fa",
+      "--sidebar-border": "#d0d7de",
+      "--foreground": "#1f2328",
+      "--primary-foreground": "#ffffff",
+      "--secondary-foreground": "#24292f",
+      "--muted-foreground": "#656d76",
+      "--accent-foreground": "#1f2328",
+      "--ring": "#0969da",
+      "--sidebar-foreground": "#1f2328",
+    },
+  },
+  {
+    id: "orca-github-light-high-contrast",
+    name: "GitHub Light High Contrast",
+    mode: "light",
+    tokens: {
+      "--background": "#ffffff",
+      "--editor-surface": "#ffffff",
+      "--card": "#ffffff",
+      "--popover": "#ffffff",
+      "--primary": "#055d20",
+      "--secondary": "#acb6c0",
+      "--muted": "#ffffff",
+      "--accent": "#e7ecf0",
+      "--border": "#20252c",
+      "--input": "#20252c",
+      "--sidebar": "#ffffff",
+      "--sidebar-border": "#20252c",
+      "--foreground": "#0e1116",
+      "--primary-foreground": "#ffffff",
+      "--secondary-foreground": "#0e1116",
+      "--muted-foreground": "#0e1116",
+      "--accent-foreground": "#0e1116",
+      "--ring": "#0349b4",
+      "--sidebar-foreground": "#0e1116",
+    },
+  },
+  {
+    id: "orca-vscode-dark-modern",
+    name: "VS Code Dark Modern",
+    mode: "dark",
+    tokens: {
+      "--background": "#1f1f1f",
+      "--editor-surface": "#1f1f1f",
+      "--card": "#181818",
+      "--popover": "#202020",
+      "--primary": "#0078d4",
+      "--secondary": "#1f1f1f",
+      "--muted": "#313131",
+      "--border": "#2b2b2b",
+      "--input": "#3c3c3c",
+      "--sidebar": "#181818",
+      "--sidebar-border": "#2b2b2b",
+      "--foreground": "#cccccc",
+      "--primary-foreground": "#ffffff",
+      "--secondary-foreground": "#cccccc",
+      "--muted-foreground": "#9d9d9d",
+      "--ring": "#0078d4",
+      "--sidebar-foreground": "#cccccc",
+    },
+  },
+  {
+    id: "orca-vscode-dark",
+    name: "VS Code Dark+",
+    mode: "dark",
+    tokens: {
+      "--background": "#1e1e1e",
+      "--editor-surface": "#1e1e1e",
+      "--card": "#252526",
+      "--popover": "#252526",
+      "--secondary": "#2d2d30",
+      "--accent": "#2a2d2e",
+      "--border": "#303031",
+      "--input": "#3c3c3c",
+      "--sidebar": "#252526",
+      "--sidebar-border": "#303031",
+      "--foreground": "#d4d4d4",
+      "--primary": "#007acc",
+      "--ring": "#007acc",
+      "--muted-foreground": "#9d9d9d",
+    },
+  },
+  {
+    id: "orca-vscode-light-modern",
+    name: "VS Code Light Modern",
+    mode: "light",
+    tokens: {
+      "--background": "#ffffff",
+      "--editor-surface": "#ffffff",
+      "--card": "#f8f8f8",
+      "--popover": "#f8f8f8",
+      "--primary": "#005fb8",
+      "--secondary": "#e5e5e5",
+      "--muted": "#ffffff",
+      "--accent": "#f2f2f2",
+      "--border": "#e5e5e5",
+      "--input": "#cecece",
+      "--sidebar": "#f8f8f8",
+      "--sidebar-border": "#e5e5e5",
+      "--foreground": "#3b3b3b",
+      "--primary-foreground": "#ffffff",
+      "--secondary-foreground": "#3b3b3b",
+      "--muted-foreground": "#3b3b3b",
+      "--ring": "#005fb8",
+      "--sidebar-foreground": "#3b3b3b",
+    },
+  },
+  {
+    id: "orca-vscode-light",
+    name: "VS Code Light+",
+    mode: "light",
+    tokens: {
+      "--background": "#ffffff",
+      "--editor-surface": "#ffffff",
+      "--card": "#f3f3f3",
+      "--popover": "#f3f3f3",
+      "--secondary": "#e8e8e8",
+      "--accent": "#e8e8e8",
+      "--border": "#d4d4d4",
+      "--input": "#cecece",
+      "--sidebar": "#f3f3f3",
+      "--sidebar-border": "#d4d4d4",
+      "--foreground": "#000000",
+      "--primary": "#005fb8",
+      "--ring": "#005fb8",
+      "--muted-foreground": "#616161",
+    },
+  },
+];
+
+function buildOrcaThemeColors(mode: "light" | "dark", tokens: Record<string, string>) {
+  const base = mode === "light" ? T3_CODE_LIGHT_THEME_COLORS : T3_CODE_DARK_THEME_COLORS;
+  const bg = tokens["--background"] ?? base.canvas;
+  const surface = tokens["--card"] ?? bg;
+  const overlay = tokens["--popover"] ?? surface;
+  const border = tokens["--border"] ?? base.border;
+  const fg = tokens["--foreground"] ?? base.text;
+  const mutedFg = tokens["--muted-foreground"] ?? base.textMuted;
+  const sidebar = tokens["--sidebar"] ?? bg;
+  const primary = tokens["--primary"] ?? tokens["--ring"] ?? base.accent;
+  const primaryFg = tokens["--primary-foreground"] ?? base.accentForeground;
+  const accentSurface = tokens["--accent"] ?? base.accentSurface;
+  const accentSurfaceFg = tokens["--accent-foreground"] ?? fg;
+  const secondary = tokens["--secondary"] ?? surface;
+  const hover = tokens["--secondary"] ?? accentSurface;
+
+  return {
+    ...base,
+    canvas: bg,
+    chrome: bg,
+    toolbar: sidebar,
+    toolbarForeground: fg,
+    toolbarBorder: border,
+    toolbarControl: surface,
+    toolbarControlForeground: fg,
+    toolbarControlHover: accentSurface,
+    surface,
+    surfaceRaised: overlay,
+    surfaceOverlay: overlay,
+    text: fg,
+    textMuted: mutedFg,
+    border,
+    input: tokens["--input"] ?? border,
+    focus: tokens["--ring"] ?? primary,
+    accent: primary,
+    accentForeground: primaryFg,
+    secondary,
+    secondaryForeground: tokens["--secondary-foreground"] ?? fg,
+    muted: tokens["--muted"] ?? surface,
+    mutedForeground: mutedFg,
+    placeholder: mutedFg,
+    secondaryLabel: mutedFg,
+    iconMuted: mutedFg,
+    update: primary,
+    updateForeground: primary,
+    updateSurface: accentSurface,
+    accentSurface,
+    accentSurfaceForeground: accentSurfaceFg,
+    messageSurface: surface,
+    messageForeground: fg,
+    messageAction: primary,
+    messageActionForeground: primaryFg,
+    messageActionHover: primary,
+    codeBackground: tokens["--editor-surface"] ?? bg,
+    codeForeground: fg,
+    sidebar,
+    sidebarForeground: tokens["--sidebar-foreground"] ?? fg,
+    sidebarMutedForeground: mutedFg,
+    sidebarControlSurface: hover,
+    sidebarRowHover: accentSurface,
+    sidebarRowActive: hover,
+    sidebarRowSelected: accentSurface,
+    sidebarBorder: tokens["--sidebar-border"] ?? border,
+    terminalBackground: bg,
+    terminalForeground: fg,
+    terminalCursor: primary,
+    terminalSelection: border,
+    terminalScrollbar: border,
+    terminalScrollbarHover: mutedFg,
+  } satisfies ThemeColors;
+}
+
+function orcaThemePreset(source: OrcaThemeSource): ThemePreset {
+  const colors = buildOrcaThemeColors(source.mode, source.tokens);
+  return {
+    id: source.id,
+    name: source.name,
+    bg: colors.canvas,
+    fg: colors.text,
+    accent: colors.accent,
+    mode: source.mode,
+    kind: "custom",
+    colors,
+  };
+}
+
+const NEUTRAL_FLAT_LIGHT_TOKENS: Record<string, string> = {
+  "--background": "#f4f4f5",
+  "--foreground": "#18181b",
+  "--card": "#ffffff",
+  "--popover": "#ffffff",
+  "--primary": "#18181b",
+  "--primary-foreground": "#ffffff",
+  "--secondary": "#e4e4e7",
+  "--secondary-foreground": "#18181b",
+  "--muted": "#f4f4f5",
+  "--muted-foreground": "#52525b",
+  "--accent": "#e4e4e7",
+  "--accent-foreground": "#18181b",
+  "--border": "#e4e4e7",
+  "--input": "#d4d4d8",
+  "--ring": "#18181b",
+  "--sidebar": "#f4f4f5",
+  "--sidebar-foreground": "#18181b",
+  "--sidebar-border": "#e4e4e7",
+};
+
+const NEUTRAL_FLAT_DARK_TOKENS: Record<string, string> = {
+  "--background": "#111113",
+  "--foreground": "#f4f4f5",
+  "--card": "#17171a",
+  "--popover": "#1c1c20",
+  "--primary": "#e4e4e7",
+  "--primary-foreground": "#111113",
+  "--secondary": "#232327",
+  "--secondary-foreground": "#f4f4f5",
+  "--muted": "#17171a",
+  "--muted-foreground": "#a1a1aa",
+  "--accent": "#232327",
+  "--accent-foreground": "#f4f4f5",
+  "--border": "#27272a",
+  "--input": "#3f3f46",
+  "--ring": "#e4e4e7",
+  "--sidebar": "#111113",
+  "--sidebar-foreground": "#f4f4f5",
+  "--sidebar-border": "#27272a",
+  "--editor-surface": "#0c0c0e",
+};
+
+const BUILTIN_THEME_PRESETS: ThemePreset[] = BUILT_IN_THEMES.map((theme) => ({
+  id: theme.id,
+  name: theme.label,
+  bg: theme.colors.canvas,
+  fg: theme.colors.text,
+  accent: theme.colors.accent,
+  mode: theme.appearance,
+  kind: "builtin" as const,
+}));
+
 const ORCA_THEME_PRESETS: ThemePreset[] = [
+  {
+    id: "default",
+    name: "T3 Default",
+    bg: "#0a0a0a",
+    fg: "#f5f5f5",
+    accent: "#346bf1",
+    mode: "dark",
+    kind: "default",
+  },
+  ...BUILTIN_THEME_PRESETS,
   {
     id: "neutral-flat-light",
     name: "Neutral Flat (Light)",
@@ -257,6 +658,8 @@ const ORCA_THEME_PRESETS: ThemePreset[] = [
     fg: "#18181b",
     accent: "#18181b",
     mode: "light",
+    kind: "custom",
+    colors: buildOrcaThemeColors("light", NEUTRAL_FLAT_LIGHT_TOKENS),
   },
   {
     id: "neutral-flat-dark",
@@ -265,61 +668,17 @@ const ORCA_THEME_PRESETS: ThemePreset[] = [
     fg: "#f4f4f5",
     accent: "#e4e4e7",
     mode: "dark",
+    kind: "custom",
+    colors: buildOrcaThemeColors("dark", NEUTRAL_FLAT_DARK_TOKENS),
   },
-  {
-    id: "default",
-    name: "T3 Default",
-    bg: "#09090b",
-    fg: "#f4f4f5",
-    accent: "#6366f1",
-    mode: "dark",
-  },
-  {
-    id: "orca-midnight",
-    name: "Orca Midnight",
-    bg: "#0b1020",
-    fg: "#e2e8f0",
-    accent: "#38bdf8",
-    mode: "dark",
-  },
-  {
-    id: "grove",
-    name: "Grove",
-    bg: "#0f1c17",
-    fg: "#ecfdf5",
-    accent: "#10b981",
-    mode: "dark",
-  },
-  {
-    id: "ember",
-    name: "Ember",
-    bg: "#1c120d",
-    fg: "#fff7ed",
-    accent: "#f97316",
-    mode: "dark",
-  },
-  {
-    id: "t3-chat",
-    name: "T3 Chat",
-    bg: "#1f1224",
-    fg: "#fdf4ff",
-    accent: "#d946ef",
-    mode: "dark",
-  },
-  {
-    id: "ocean-light",
-    name: "Ocean Light",
-    bg: "#f4f8fc",
-    fg: "#0f172a",
-    accent: "#0284c7",
-    mode: "light",
-  },
+  ...ORCA_THEME_SOURCES.map(orcaThemePreset),
 ];
 
 interface LocalExtensionsData {
   bots: ExtensionBot[];
   plugins: ExtensionPlugin[];
   activeTheme: string;
+  disabledPlugins?: string[];
 }
 
 const LOCAL_EXTENSIONS_KEY = "t3:custom-extensions-v1";
@@ -334,12 +693,15 @@ function readLocalExtensions(): LocalExtensionsData {
         bots: Array.isArray(parsed.bots) ? parsed.bots : [],
         plugins: Array.isArray(parsed.plugins) ? parsed.plugins : [],
         activeTheme: typeof parsed.activeTheme === "string" ? parsed.activeTheme : "default",
+        disabledPlugins: Array.isArray(parsed.disabledPlugins)
+          ? parsed.disabledPlugins.filter((item): item is string => typeof item === "string")
+          : [],
       };
     }
   } catch {
     // Ignore storage failures.
   }
-  return { bots: [], plugins: [], activeTheme: "default" };
+  return { bots: [], plugins: [], activeTheme: "default", disabledPlugins: [] };
 }
 
 function writeLocalExtensions(data: LocalExtensionsData): void {
@@ -350,12 +712,37 @@ function writeLocalExtensions(data: LocalExtensionsData): void {
   }
 }
 
-function buildLocalState(data: LocalExtensionsData): ExtensionsState {
+function buildLocalState(
+  data: LocalExtensionsData,
+  batterySnapshot?: PluginWidgetSnapshot | null,
+): ExtensionsState {
+  const disabledPlugins = data.disabledPlugins ?? [];
+  const plugins = [...data.plugins];
+  if (batterySnapshot) {
+    // Built-in widget backed by the fork's local /api/extensions/battery endpoint.
+    plugins.unshift({
+      id: "t3os-battery",
+      name: "t3os-1 Battery",
+      version: "1.0.0",
+      description: "Live battery percentage, charging status, and screen toggle for t3os-1.",
+      icon: "battery",
+      type: "widget",
+      category: "machines",
+      permissions: ["read:sysfs", "exec:t3os-screen"],
+      contentOnly: false,
+      sidebar: true,
+      fingerprint: "builtin",
+      enabled: !disabledPlugins.includes("t3os-battery"),
+      needsApproval: false,
+      snapshot: batterySnapshot,
+      error: null,
+    });
+  }
   return {
     pluginsDir: "~/.t3/plugins",
     botsDir: "~/.t3/bots",
     activeTheme: data.activeTheme,
-    plugins: data.plugins,
+    plugins,
     bots: data.bots,
     botTemplates: orcaBotTemplates as OrcaBotTemplate[],
     botMascots: LOCAL_MASCOT_IDS,
@@ -442,6 +829,11 @@ function applyLocalMutation(url: string, body?: unknown): LocalExtensionsData {
     }
   } else if (path === "/plugins") {
     const templateId = stringField(payload, "template", "panel");
+    if (templateId === "battery-widget") {
+      data.disabledPlugins = (data.disabledPlugins ?? []).filter((item) => item !== "t3os-battery");
+      writeLocalExtensions(data);
+      return data;
+    }
     const template =
       ORCA_PLUGIN_TEMPLATES.find((item) => item.id === templateId) ?? ORCA_PLUGIN_TEMPLATES[6]!;
     const name =
@@ -467,6 +859,13 @@ function applyLocalMutation(url: string, body?: unknown): LocalExtensionsData {
   } else if (path.startsWith("/plugins/")) {
     const [, id, action] = path.split("/");
     if (id && (action === "enable" || action === "disable")) {
+      const disabled = new Set(data.disabledPlugins ?? []);
+      if (action === "enable") {
+        disabled.delete(id);
+      } else {
+        disabled.add(id);
+      }
+      data.disabledPlugins = [...disabled];
       data.plugins = data.plugins.map((plugin) =>
         plugin.id === id ? { ...plugin, enabled: action === "enable" } : plugin,
       );
@@ -543,28 +942,71 @@ function toneClass(tone?: PluginWidgetSnapshot["tone"]) {
   return "text-foreground";
 }
 
-function applyThemeVars(preset: ThemePreset | undefined) {
+function applyThemePreset(preset: ThemePreset | undefined) {
   if (!preset) return;
-  const root = document.documentElement;
-  if (preset.id === "default") {
-    root.style.removeProperty("--background");
-    root.style.removeProperty("--foreground");
-    root.style.removeProperty("--primary");
-    root.style.removeProperty("--sidebar");
+  if (preset.kind === "builtin") {
+    setTheme(preset.id);
     return;
   }
-  root.style.setProperty("--background", preset.bg);
-  root.style.setProperty("--foreground", preset.fg);
-  root.style.setProperty("--primary", preset.accent);
-  root.style.setProperty("--sidebar", preset.bg);
+  if (preset.kind === "custom" && preset.colors) {
+    const definition: ThemeDefinition = {
+      id: preset.id,
+      label: preset.name,
+      appearance: preset.mode === "light" ? "light" : "dark",
+      colors: preset.colors,
+      collection: { id: "custom-frontend-themes", label: "Orca & Custom" },
+    };
+    try {
+      if (getThemeDefinition(preset.id)) {
+        updateCustomTheme(definition);
+      } else {
+        installCustomTheme(definition);
+      }
+    } catch {
+      // Storage can be unavailable; still try applying an already-installed theme below.
+    }
+    if (getThemeDefinition(preset.id)) {
+      setTheme(preset.id);
+      return;
+    }
+    setTheme("default");
+    return;
+  }
+  setTheme("default");
+  setAppearanceMode(preset.mode === "light" ? "light" : "dark");
 }
 
 function apiUrl(path: string): string {
   return resolvePrimaryEnvironmentHttpUrl(path);
 }
 
+async function fetchBatterySnapshot(): Promise<PluginWidgetSnapshot | null> {
+  try {
+    const res = await fetch(apiUrl("/api/extensions/battery"));
+    if (!res.ok) return null;
+    return (await res.json()) as PluginWidgetSnapshot;
+  } catch {
+    return null;
+  }
+}
+
+async function runBatteryAction(actionId: string): Promise<void> {
+  try {
+    await fetch(apiUrl("/api/extensions/battery/action"), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ actionId }),
+    });
+  } catch {
+    // The next poll refreshes the snapshot.
+  }
+}
+
 // null = not probed yet, true = server exposes /api/extensions, false = local-only mode.
 let serverExtensionsAvailable: boolean | null = null;
+// Only apply the stored custom theme when it changes so polling never overrides a theme
+// the user picked from T3's own command palette or Settings → Appearance.
+let lastAppliedThemeId: string | null = null;
 
 function useExtensionsState() {
   const [state, setState] = useState<ExtensionsState | null>(null);
@@ -572,13 +1014,23 @@ function useExtensionsState() {
 
   const publish = useCallback((next: ExtensionsState) => {
     setState(next);
-    applyThemeVars(next.themePresets.find((t) => t.id === next.activeTheme));
+    if (next.activeTheme === lastAppliedThemeId) return;
+    lastAppliedThemeId = next.activeTheme;
+    applyThemePreset(next.themePresets.find((t) => t.id === next.activeTheme));
   }, []);
+
+  const publishLocal = useCallback(
+    async (data: LocalExtensionsData) => {
+      const battery = await fetchBatterySnapshot();
+      publish(buildLocalState(data, battery));
+    },
+    [publish],
+  );
 
   const fetchState = useCallback(async () => {
     if (serverExtensionsAvailable !== false) {
       try {
-        const res = await fetch(apiUrl("/api/extensions/state"), { credentials: "include" });
+        const res = await fetch(apiUrl("/api/extensions/state"));
         if (res.ok) {
           const data = (await res.json()) as ExtensionsState;
           serverExtensionsAvailable = true;
@@ -590,8 +1042,8 @@ function useExtensionsState() {
         serverExtensionsAvailable = false;
       }
     }
-    publish(buildLocalState(readLocalExtensions()));
-  }, [publish]);
+    await publishLocal(readLocalExtensions());
+  }, [publish, publishLocal]);
 
   useEffect(() => {
     void fetchState();
@@ -611,7 +1063,7 @@ function useExtensionsState() {
       setBusyId(key);
       try {
         if (serverExtensionsAvailable !== false) {
-          const init: RequestInit = { method: "POST", credentials: "include" };
+          const init: RequestInit = { method: "POST" };
           if (body) {
             init.headers = { "Content-Type": "application/json" };
             init.body = JSON.stringify(body);
@@ -630,14 +1082,22 @@ function useExtensionsState() {
             serverExtensionsAvailable = false;
           }
         }
-        // Bundled server has no extensions API: keep the custom UI functional in local-only mode.
-        publish(buildLocalState(applyLocalMutation(url, body)));
+        // Bundled server has no full extensions API: keep the custom UI functional in local-only mode.
+        if (url === "/api/extensions/battery/action") {
+          const actionId = (body as { actionId?: unknown } | undefined)?.actionId;
+          if (typeof actionId === "string") await runBatteryAction(actionId);
+          await publishLocal(readLocalExtensions());
+        } else {
+          if (url === "/api/extensions/theme") lastAppliedThemeId = null;
+          const next = applyLocalMutation(url, body);
+          await publishLocal(next);
+        }
         window.dispatchEvent(new Event("t3:extensions-updated"));
       } finally {
         setBusyId(null);
       }
     },
-    [publish],
+    [publish, publishLocal],
   );
 
   return { state, busyId, fetchState, mutate };
@@ -696,9 +1156,9 @@ export const FloatingPluginWidgets = memo(function FloatingPluginWidgets() {
   );
   if (overlayPlugins.length === 0) return null;
 
-  return (
+  return createPortal(
     <div
-      className="fixed z-40 flex flex-col gap-1.5 select-none"
+      className="fixed z-[80] flex flex-col gap-1.5 select-none"
       style={{ left: `${pos.x}px`, top: `${pos.y}px` }}
     >
       {overlayPlugins.map((plugin) => (
@@ -760,7 +1220,8 @@ export const FloatingPluginWidgets = memo(function FloatingPluginWidgets() {
           </div>
         </div>
       ))}
-    </div>
+    </div>,
+    document.body,
   );
 });
 
@@ -1009,297 +1470,306 @@ export const SidebarBots = memo(function SidebarBots() {
         </div>
       ) : null}
 
-      {/* Centered Dialog Box for AI Bots */}
-      {open ? (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs"
-          onClick={() => setOpen(false)}
-        >
-          <div
-            className="flex max-h-[85vh] w-full max-w-3xl flex-col overflow-hidden rounded-xl border border-border bg-background shadow-2xl"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between border-b border-border px-4 py-3">
-              <div className="flex items-center gap-2">
-                <Bot className="size-4 text-primary" />
-                <span className="text-sm font-semibold">AI Bots</span>
-                <span className="rounded bg-muted px-1.5 py-0.5 text-3xs text-muted-foreground">
-                  {bots.length} active
-                </span>
-              </div>
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => {
-                    resetBotForm();
-                    setShowBotForm(true);
-                  }}
-                  className="flex items-center gap-1 rounded-md border border-border px-2 py-1 text-2xs font-medium hover:bg-accent"
-                >
-                  <Plus className="size-3" />
-                  Blank Bot
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setOpen(false)}
-                  className="rounded-md p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
-                  aria-label="Close"
-                >
-                  <X className="size-4" />
-                </button>
-              </div>
-            </div>
-
-            <div className="overflow-y-auto p-4">
-              {showBotForm ? (
-                <div className="mb-4 rounded-xl border border-primary/40 bg-accent/15 p-3.5">
-                  <div className="mb-3 flex items-center justify-between">
-                    <div className="flex items-center gap-2.5">
-                      <MascotAvatar avatar={botAvatar} size="lg" alt={botName || "Bot"} />
-                      <div>
-                        <div className="text-sm font-semibold text-foreground">
-                          {editingBotId
-                            ? `Edit ${botName}`
-                            : selectedTemplate
-                              ? selectedTemplate.name
-                              : "New AI Bot"}
-                        </div>
-                        <button
-                          type="button"
-                          onClick={shuffleMascot}
-                          className="mt-0.5 flex items-center gap-1 text-2xs text-muted-foreground hover:text-foreground"
-                        >
-                          <Shuffle className="size-3" />
-                          Shuffle mascot ({extractMascotId(botAvatar)})
-                        </button>
-                      </div>
-                    </div>
+      {/* Centered Dialog Box for AI Bots: portal to body so it sits above the composer/tiling panes. */}
+      {open
+        ? createPortal(
+            <div
+              className="fixed inset-0 z-[200] flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs"
+              onClick={() => setOpen(false)}
+            >
+              <div
+                className="flex max-h-[85vh] w-full max-w-3xl flex-col overflow-hidden rounded-xl border border-border bg-background shadow-2xl"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div className="flex items-center justify-between border-b border-border px-4 py-3">
+                  <div className="flex items-center gap-2">
+                    <Bot className="size-4 text-primary" />
+                    <span className="text-sm font-semibold">AI Bots</span>
+                    <span className="rounded bg-muted px-1.5 py-0.5 text-3xs text-muted-foreground">
+                      {bots.length} active
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1.5">
                     <button
                       type="button"
-                      onClick={resetBotForm}
-                      className="text-xs text-muted-foreground hover:text-foreground"
+                      onClick={() => {
+                        resetBotForm();
+                        setShowBotForm(true);
+                      }}
+                      className="flex items-center gap-1 rounded-md border border-border px-2 py-1 text-2xs font-medium hover:bg-accent"
                     >
-                      Cancel
+                      <Plus className="size-3" />
+                      Blank Bot
                     </button>
-                  </div>
-
-                  <div className="mb-3 flex flex-wrap gap-1.5">
-                    {(state?.botMascots ?? []).map((id) => {
-                      const selected = extractMascotId(botAvatar) === id;
-                      return (
-                        <button
-                          key={id}
-                          type="button"
-                          onClick={() => setBotAvatar(`mascot:${id}`)}
-                          className={`rounded-lg p-0.5 transition-all ${
-                            selected
-                              ? "ring-2 ring-primary ring-offset-1 ring-offset-background"
-                              : "opacity-75 hover:opacity-100"
-                          }`}
-                          title={`mascot:${id}`}
-                        >
-                          <img
-                            src={`/bot-mascots/${id}.webp`}
-                            alt={id}
-                            className="size-8 rounded-md object-cover"
-                          />
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  <div className="flex flex-col gap-2">
-                    <div className="flex flex-wrap gap-2">
-                      <input
-                        value={botName}
-                        onChange={(e) => setBotName(e.target.value)}
-                        placeholder="Bot name"
-                        className="min-w-[160px] flex-1 rounded-md border border-border bg-background px-2.5 py-1.5 text-xs outline-none focus:border-primary"
-                      />
-                      <select
-                        value={botAgent}
-                        onChange={(e) => setBotAgent(e.target.value)}
-                        className="rounded-md border border-border bg-background px-2.5 py-1.5 text-xs outline-none focus:border-primary"
-                      >
-                        <option value="antigravity">Antigravity</option>
-                        <option value="claude">Claude Code</option>
-                        <option value="codex">Codex</option>
-                        <option value="opencode">OpenCode</option>
-                      </select>
-                      <input
-                        value={botSchedule}
-                        onChange={(e) => setBotSchedule(e.target.value)}
-                        placeholder="cron (e.g. 0 9 * * 1)"
-                        className="w-36 rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-xs outline-none focus:border-primary"
-                      />
-                    </div>
-                    <input
-                      value={botDesc}
-                      onChange={(e) => setBotDesc(e.target.value)}
-                      placeholder="One-line summary"
-                      className="rounded-md border border-border bg-background px-2.5 py-1.5 text-xs outline-none focus:border-primary"
-                    />
-                    {selectedTemplate ? (
-                      <div className="grid grid-cols-1 gap-2 rounded-lg border border-border/70 bg-background/60 p-2.5 text-2xs sm:grid-cols-3">
-                        <div>
-                          <div className="font-semibold text-foreground">Watches</div>
-                          <div className="text-muted-foreground">{selectedTemplate.watches}</div>
-                        </div>
-                        <div>
-                          <div className="font-semibold text-foreground">Does</div>
-                          <div className="text-muted-foreground">{selectedTemplate.does}</div>
-                        </div>
-                        <div>
-                          <div className="font-semibold text-foreground">Reports</div>
-                          <div className="text-muted-foreground">{selectedTemplate.reports}</div>
-                        </div>
-                      </div>
-                    ) : null}
-                    <textarea
-                      value={botSoul}
-                      onChange={(e) => setBotSoul(e.target.value)}
-                      rows={4}
-                      placeholder="SOUL.md instructions..."
-                      className="rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-2xs outline-none focus:border-primary"
-                    />
-                    <textarea
-                      value={botMemory}
-                      onChange={(e) => setBotMemory(e.target.value)}
-                      rows={2}
-                      placeholder="MEMORY.md notes..."
-                      className="rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-2xs outline-none focus:border-primary"
-                    />
                     <button
                       type="button"
-                      disabled={!botName.trim() || busyId?.startsWith("bot-save")}
-                      onClick={() => void saveBot()}
-                      className="w-fit rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:opacity-90 disabled:opacity-50"
+                      onClick={() => setOpen(false)}
+                      className="rounded-md p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
+                      aria-label="Close"
                     >
-                      {editingBotId ? "Save Changes" : "Create Bot"}
+                      <X className="size-4" />
                     </button>
                   </div>
                 </div>
-              ) : null}
 
-              {bots.length > 0 ? (
-                <div className="mb-4">
-                  <div className="mb-2 text-2xs font-semibold uppercase tracking-wider text-muted-foreground">
-                    Your Bots
-                  </div>
-                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                    {bots.map((bot) => (
-                      <div key={bot.id} className="rounded-lg border border-border p-3 text-xs">
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="flex items-start gap-2.5">
-                            <MascotAvatar avatar={bot.avatar} size="md" alt={bot.name} />
-                            <div>
-                              <div className="font-semibold text-foreground">{bot.name}</div>
-                              <div className="text-3xs text-muted-foreground">{bot.agent}</div>
+                <div className="overflow-y-auto p-4">
+                  {showBotForm ? (
+                    <div className="mb-4 rounded-xl border border-primary/40 bg-accent/15 p-3.5">
+                      <div className="mb-3 flex items-center justify-between">
+                        <div className="flex items-center gap-2.5">
+                          <MascotAvatar avatar={botAvatar} size="lg" alt={botName || "Bot"} />
+                          <div>
+                            <div className="text-sm font-semibold text-foreground">
+                              {editingBotId
+                                ? `Edit ${botName}`
+                                : selectedTemplate
+                                  ? selectedTemplate.name
+                                  : "New AI Bot"}
                             </div>
-                          </div>
-                          <div className="flex items-center gap-1">
                             <button
                               type="button"
-                              onClick={() => openEditBot(bot)}
-                              className="rounded border border-border p-1 hover:bg-accent"
+                              onClick={shuffleMascot}
+                              className="mt-0.5 flex items-center gap-1 text-2xs text-muted-foreground hover:text-foreground"
                             >
-                              <Pencil className="size-3.5" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                void mutate(`/api/extensions/bots/${bot.id}/toggle`, bot.id)
-                              }
-                              className={`rounded border px-2 py-0.5 text-2xs ${bot.enabled ? "border-success/40 text-success" : "border-border text-muted-foreground"}`}
-                            >
-                              {bot.enabled ? "On" : "Off"}
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                void mutate(
-                                  `/api/extensions/bots/${bot.id}/delete`,
-                                  `del-${bot.id}`,
-                                )
-                              }
-                              className="rounded border border-border p-1 hover:text-error"
-                            >
-                              <Trash2 className="size-3.5" />
+                              <Shuffle className="size-3" />
+                              Shuffle mascot ({extractMascotId(botAvatar)})
                             </button>
                           </div>
                         </div>
-                        {bot.description ? (
-                          <p className="mt-1.5 text-2xs text-muted-foreground">{bot.description}</p>
-                        ) : null}
+                        <button
+                          type="button"
+                          onClick={resetBotForm}
+                          className="text-xs text-muted-foreground hover:text-foreground"
+                        >
+                          Cancel
+                        </button>
                       </div>
+
+                      <div className="mb-3 flex flex-wrap gap-1.5">
+                        {(state?.botMascots ?? []).map((id) => {
+                          const selected = extractMascotId(botAvatar) === id;
+                          return (
+                            <button
+                              key={id}
+                              type="button"
+                              onClick={() => setBotAvatar(`mascot:${id}`)}
+                              className={`rounded-lg p-0.5 transition-all ${
+                                selected
+                                  ? "ring-2 ring-primary ring-offset-1 ring-offset-background"
+                                  : "opacity-75 hover:opacity-100"
+                              }`}
+                              title={`mascot:${id}`}
+                            >
+                              <img
+                                src={`/bot-mascots/${id}.webp`}
+                                alt={id}
+                                className="size-8 rounded-md object-cover"
+                              />
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      <div className="flex flex-col gap-2">
+                        <div className="flex flex-wrap gap-2">
+                          <input
+                            value={botName}
+                            onChange={(e) => setBotName(e.target.value)}
+                            placeholder="Bot name"
+                            className="min-w-[160px] flex-1 rounded-md border border-border bg-background px-2.5 py-1.5 text-xs outline-none focus:border-primary"
+                          />
+                          <select
+                            value={botAgent}
+                            onChange={(e) => setBotAgent(e.target.value)}
+                            className="rounded-md border border-border bg-background px-2.5 py-1.5 text-xs outline-none focus:border-primary"
+                          >
+                            <option value="antigravity">Antigravity</option>
+                            <option value="claude">Claude Code</option>
+                            <option value="codex">Codex</option>
+                            <option value="opencode">OpenCode</option>
+                          </select>
+                          <input
+                            value={botSchedule}
+                            onChange={(e) => setBotSchedule(e.target.value)}
+                            placeholder="cron (e.g. 0 9 * * 1)"
+                            className="w-36 rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-xs outline-none focus:border-primary"
+                          />
+                        </div>
+                        <input
+                          value={botDesc}
+                          onChange={(e) => setBotDesc(e.target.value)}
+                          placeholder="One-line summary"
+                          className="rounded-md border border-border bg-background px-2.5 py-1.5 text-xs outline-none focus:border-primary"
+                        />
+                        {selectedTemplate ? (
+                          <div className="grid grid-cols-1 gap-2 rounded-lg border border-border/70 bg-background/60 p-2.5 text-2xs sm:grid-cols-3">
+                            <div>
+                              <div className="font-semibold text-foreground">Watches</div>
+                              <div className="text-muted-foreground">
+                                {selectedTemplate.watches}
+                              </div>
+                            </div>
+                            <div>
+                              <div className="font-semibold text-foreground">Does</div>
+                              <div className="text-muted-foreground">{selectedTemplate.does}</div>
+                            </div>
+                            <div>
+                              <div className="font-semibold text-foreground">Reports</div>
+                              <div className="text-muted-foreground">
+                                {selectedTemplate.reports}
+                              </div>
+                            </div>
+                          </div>
+                        ) : null}
+                        <textarea
+                          value={botSoul}
+                          onChange={(e) => setBotSoul(e.target.value)}
+                          rows={4}
+                          placeholder="SOUL.md instructions..."
+                          className="rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-2xs outline-none focus:border-primary"
+                        />
+                        <textarea
+                          value={botMemory}
+                          onChange={(e) => setBotMemory(e.target.value)}
+                          rows={2}
+                          placeholder="MEMORY.md notes..."
+                          className="rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-2xs outline-none focus:border-primary"
+                        />
+                        <button
+                          type="button"
+                          disabled={!botName.trim() || busyId?.startsWith("bot-save")}
+                          onClick={() => void saveBot()}
+                          className="w-fit rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:opacity-90 disabled:opacity-50"
+                        >
+                          {editingBotId ? "Save Changes" : "Create Bot"}
+                        </button>
+                      </div>
+                    </div>
+                  ) : null}
+
+                  {bots.length > 0 ? (
+                    <div className="mb-4">
+                      <div className="mb-2 text-2xs font-semibold uppercase tracking-wider text-muted-foreground">
+                        Your Bots
+                      </div>
+                      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                        {bots.map((bot) => (
+                          <div key={bot.id} className="rounded-lg border border-border p-3 text-xs">
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="flex items-start gap-2.5">
+                                <MascotAvatar avatar={bot.avatar} size="md" alt={bot.name} />
+                                <div>
+                                  <div className="font-semibold text-foreground">{bot.name}</div>
+                                  <div className="text-3xs text-muted-foreground">{bot.agent}</div>
+                                </div>
+                              </div>
+                              <div className="flex items-center gap-1">
+                                <button
+                                  type="button"
+                                  onClick={() => openEditBot(bot)}
+                                  className="rounded border border-border p-1 hover:bg-accent"
+                                >
+                                  <Pencil className="size-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    void mutate(`/api/extensions/bots/${bot.id}/toggle`, bot.id)
+                                  }
+                                  className={`rounded border px-2 py-0.5 text-2xs ${bot.enabled ? "border-success/40 text-success" : "border-border text-muted-foreground"}`}
+                                >
+                                  {bot.enabled ? "On" : "Off"}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    void mutate(
+                                      `/api/extensions/bots/${bot.id}/delete`,
+                                      `del-${bot.id}`,
+                                    )
+                                  }
+                                  className="rounded border border-border p-1 hover:text-error"
+                                >
+                                  <Trash2 className="size-3.5" />
+                                </button>
+                              </div>
+                            </div>
+                            {bot.description ? (
+                              <p className="mt-1.5 text-2xs text-muted-foreground">
+                                {bot.description}
+                              </p>
+                            ) : null}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  ) : null}
+
+                  <div className="mb-2 flex flex-wrap gap-1">
+                    {BOT_CATEGORIES.map((c) => (
+                      <button
+                        key={c.id}
+                        type="button"
+                        onClick={() => setBotCat(c.id)}
+                        className={`rounded-full border px-2.5 py-0.5 text-2xs font-medium ${
+                          botCat === c.id
+                            ? "border-primary bg-primary/15 text-foreground"
+                            : "border-border text-muted-foreground hover:bg-accent"
+                        }`}
+                      >
+                        {c.label}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    {filteredTemplates.map((tpl) => (
+                      <button
+                        key={tpl.id}
+                        type="button"
+                        onClick={() => applyOrcaTemplate(tpl)}
+                        className="flex flex-col gap-1.5 rounded-lg border border-border p-3 text-left transition-colors hover:border-primary/50 hover:bg-accent/40"
+                      >
+                        <div className="flex items-center gap-2.5">
+                          <MascotAvatar avatar={`mascot:${tpl.mascot}`} size="md" alt={tpl.name} />
+                          <div className="min-w-0">
+                            <div className="truncate text-xs font-semibold text-foreground">
+                              {tpl.name}
+                            </div>
+                            <div className="text-3xs capitalize text-muted-foreground">
+                              {tpl.category}
+                            </div>
+                          </div>
+                        </div>
+                        <p className="line-clamp-2 text-2xs text-muted-foreground">{tpl.line}</p>
+                        {tpl.connectors.length > 0 || tpl.skills.length > 0 ? (
+                          <div className="flex flex-wrap gap-1">
+                            {tpl.connectors.map((c) => (
+                              <span
+                                key={c}
+                                className="rounded bg-muted px-1.5 py-0.5 text-3xs text-muted-foreground"
+                              >
+                                {c}
+                              </span>
+                            ))}
+                            {tpl.skills.map((s) => (
+                              <span
+                                key={s}
+                                className="rounded border border-border px-1.5 py-0.5 font-mono text-4xs text-muted-foreground"
+                              >
+                                {s}
+                              </span>
+                            ))}
+                          </div>
+                        ) : null}
+                      </button>
                     ))}
                   </div>
                 </div>
-              ) : null}
-
-              <div className="mb-2 flex flex-wrap gap-1">
-                {BOT_CATEGORIES.map((c) => (
-                  <button
-                    key={c.id}
-                    type="button"
-                    onClick={() => setBotCat(c.id)}
-                    className={`rounded-full border px-2.5 py-0.5 text-2xs font-medium ${
-                      botCat === c.id
-                        ? "border-primary bg-primary/15 text-foreground"
-                        : "border-border text-muted-foreground hover:bg-accent"
-                    }`}
-                  >
-                    {c.label}
-                  </button>
-                ))}
               </div>
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                {filteredTemplates.map((tpl) => (
-                  <button
-                    key={tpl.id}
-                    type="button"
-                    onClick={() => applyOrcaTemplate(tpl)}
-                    className="flex flex-col gap-1.5 rounded-lg border border-border p-3 text-left transition-colors hover:border-primary/50 hover:bg-accent/40"
-                  >
-                    <div className="flex items-center gap-2.5">
-                      <MascotAvatar avatar={`mascot:${tpl.mascot}`} size="md" alt={tpl.name} />
-                      <div className="min-w-0">
-                        <div className="truncate text-xs font-semibold text-foreground">
-                          {tpl.name}
-                        </div>
-                        <div className="text-3xs capitalize text-muted-foreground">
-                          {tpl.category}
-                        </div>
-                      </div>
-                    </div>
-                    <p className="line-clamp-2 text-2xs text-muted-foreground">{tpl.line}</p>
-                    {tpl.connectors.length > 0 || tpl.skills.length > 0 ? (
-                      <div className="flex flex-wrap gap-1">
-                        {tpl.connectors.map((c) => (
-                          <span
-                            key={c}
-                            className="rounded bg-muted px-1.5 py-0.5 text-3xs text-muted-foreground"
-                          >
-                            {c}
-                          </span>
-                        ))}
-                        {tpl.skills.map((s) => (
-                          <span
-                            key={s}
-                            className="rounded border border-border px-1.5 py-0.5 font-mono text-4xs text-muted-foreground"
-                          >
-                            {s}
-                          </span>
-                        ))}
-                      </div>
-                    ) : null}
-                  </button>
-                ))}
-              </div>
-            </div>
-          </div>
-        </div>
-      ) : null}
+            </div>,
+            document.body,
+          )
+        : null}
     </div>
   );
 });
