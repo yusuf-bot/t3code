@@ -1269,14 +1269,30 @@ export function useBotDraftIds(): ReadonlySet<string> {
 
 const LOCAL_BOTS_API = "http://127.0.0.1:3775/api/bots";
 const T3OS_BATTERY_API = "http://t3os-1.tail3bf959.ts.net:3774/api/extensions/battery";
-const T3OS_SYSINFO_API = "http://t3os-1.tail3bf959.ts.net:3774/api/extensions/sysinfo";
+const HOSTS_TELEMETRY_API = "http://127.0.0.1:3775/api/hosts/telemetry";
+const HOSTS_ACTION_API = "http://127.0.0.1:3775/api/hosts";
+const HOST_ORDER = ["archpc", "t3os-1", "oci-main"] as const;
+type HostName = (typeof HOST_ORDER)[number];
+
+interface HostTelemetryEntry {
+  name: string;
+  battery: PluginWidgetSnapshot;
+  sysinfo: PluginWidgetSnapshot;
+}
+type HostsTelemetryMap = Record<string, HostTelemetryEntry>;
+
+let selectedHost: HostName = "t3os-1";
+try {
+  const savedHost = window.localStorage.getItem("t3:selected-telemetry-host");
+  if (savedHost === "archpc" || savedHost === "t3os-1" || savedHost === "oci-main") {
+    selectedHost = savedHost;
+  }
+} catch {}
 
 const DEFAULT_DISABLED_BUILTIN_PLUGINS = [
   "t3os-sysinfo",
   "orca-pet",
   "focus-pomodoro",
-  "world-clock",
-  "quick-scroll",
   "css-zen-mode",
   "css-compact-density",
   "css-wide-chat",
@@ -1323,8 +1339,6 @@ const BUILTIN_CSS_PLUGINS: Record<string, string> = {
   `,
 };
 
-const sessionStartedAt = Date.now();
-const petState = { mood: "Happy", energy: 88, icon: "🐋" };
 const pomoState = {
   running: false,
   remainingSec: 25 * 60,
@@ -1367,18 +1381,15 @@ function applyBuiltinPluginCss(plugins: readonly ExtensionPlugin[]) {
 }
 
 function handleBuiltinWidgetAction(pluginId: string, actionId: string): boolean {
-  if (pluginId === "orca-pet") {
-    if (actionId === "pet") {
-      petState.mood = "Excited ✨";
-      petState.energy = Math.min(100, petState.energy + 8);
-    } else if (actionId === "feed") {
-      petState.mood = "Full 🐟";
-      petState.energy = Math.min(100, petState.energy + 18);
-    } else if (actionId === "nap") {
-      petState.mood = "Sleeping 💤";
-      petState.energy = Math.min(100, petState.energy + 25);
+  if (actionId.startsWith("host:")) {
+    const next = actionId.slice(5);
+    if (next === "archpc" || next === "t3os-1" || next === "oci-main") {
+      selectedHost = next;
+      try {
+        window.localStorage.setItem("t3:selected-telemetry-host", next);
+      } catch {}
+      return true;
     }
-    return true;
   }
   if (pluginId === "focus-pomodoro") {
     tickPomo();
@@ -1395,19 +1406,6 @@ function handleBuiltinWidgetAction(pluginId: string, actionId: string): boolean 
       pomoState.remainingSec = 25 * 60;
       pomoState.running = false;
       pomoState.lastTick = Date.now();
-    }
-    return true;
-  }
-  if (pluginId === "quick-scroll") {
-    const scroller =
-      document.querySelector('[data-slot="chat-scroll-container"]') ??
-      document.querySelector("main [class*='overflow-y-auto']") ??
-      document.scrollingElement;
-    if (scroller) {
-      scroller.scrollTo({
-        top: actionId === "top" ? 0 : scroller.scrollHeight,
-        behavior: "smooth",
-      });
     }
     return true;
   }
@@ -1482,25 +1480,47 @@ function bindBotThread(
 function buildLocalState(
   data: LocalExtensionsData,
   batterySnapshot?: PluginWidgetSnapshot | null,
-  sysinfoSnapshot?: PluginWidgetSnapshot | null,
+  hostsTelemetry?: HostsTelemetryMap | null,
 ): ExtensionsState {
   const disabledPlugins = new Set(data.disabledPlugins ?? DEFAULT_DISABLED_BUILTIN_PLUGINS);
-  const isEnabled = (id: string, defaultOn = false) =>
-    defaultOn ? !disabledPlugins.has(id) : !disabledPlugins.has(id);
+  const isEnabled = (id: string) => !disabledPlugins.has(id);
 
   tickPomo();
-  const now = new Date();
-  const localTime = now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-  const utcTime = now.toISOString().slice(11, 16) + " UTC";
-  const elapsedMin = Math.floor((Date.now() - sessionStartedAt) / 60000);
+  const hostEntry = hostsTelemetry?.[selectedHost];
+  const hostSwitchActions: PluginAction[] = HOST_ORDER.map((h) => ({
+    id: `host:${h}`,
+    label: h === selectedHost ? `[${h}]` : h,
+  }));
+
+  const rawBattery =
+    hostEntry?.battery ??
+    (selectedHost === "t3os-1" && batterySnapshot
+      ? batterySnapshot
+      : {
+          label: `${selectedHost} Battery`,
+          value: "--%",
+          detail: "Connecting...",
+          tone: "neutral" as const,
+        });
+  const batteryActions: PluginAction[] = [
+    ...hostSwitchActions,
+    ...(selectedHost === "t3os-1" ? [{ id: "toggle-screen", label: "Screen" }] : []),
+  ];
+
+  const rawSysinfo = hostEntry?.sysinfo ?? {
+    label: `${selectedHost} System`,
+    value: "Connecting...",
+    detail: selectedHost,
+    tone: "neutral" as const,
+  };
 
   const builtins: ExtensionPlugin[] = [
     {
       id: "t3os-battery",
-      name: "t3os-1 Battery",
-      version: "1.1.0",
+      name: "Multi-Host Battery & Power",
+      version: "2.0.0",
       description:
-        "Live battery percentage, charging status, and screen toggle for t3os-1 over Tailscale.",
+        "Live battery percentage and power status across archpc, t3os-1, and oci-main (plus t3os-1 screen toggle).",
       icon: "battery",
       type: "widget",
       category: "machines",
@@ -1508,22 +1528,17 @@ function buildLocalState(
       contentOnly: false,
       sidebar: true,
       fingerprint: "builtin",
-      enabled: isEnabled("t3os-battery", true),
+      enabled: isEnabled("t3os-battery"),
       needsApproval: false,
-      snapshot: batterySnapshot ?? {
-        label: "t3os-1 Battery",
-        value: "--%",
-        detail: "Connecting...",
-        tone: "neutral",
-        actions: [{ id: "toggle-screen", label: "Toggle Screen" }],
-      },
+      snapshot: { ...rawBattery, actions: batteryActions },
       error: null,
     },
     {
       id: "t3os-sysinfo",
-      name: "t3os-1 System Monitor",
-      version: "1.0.0",
-      description: "Live RAM usage, CPU load average, and uptime floating widget for t3os-1.",
+      name: "Multi-Host System Monitor",
+      version: "2.0.0",
+      description:
+        "Live RAM usage, CPU load average, and uptime across archpc, t3os-1, and oci-main.",
       icon: "machines",
       type: "widget",
       category: "machines",
@@ -1533,40 +1548,25 @@ function buildLocalState(
       fingerprint: "builtin",
       enabled: isEnabled("t3os-sysinfo"),
       needsApproval: false,
-      snapshot: sysinfoSnapshot ?? {
-        label: "t3os-1 System",
-        value: "Connecting...",
-        detail: "t3os-1:3774",
-        tone: "neutral",
-      },
+      snapshot: { ...rawSysinfo, actions: hostSwitchActions },
       error: null,
     },
     {
       id: "orca-pet",
-      name: "Orca Pet Companion",
-      version: "1.0.0",
+      name: "Roaming Orca Pet",
+      version: "2.0.0",
       description:
-        "Interactive desktop Orca companion floating on top of T3 Code: pet, feed, or let it nap.",
+        "Animated pixel Orca companion that swims across the bottom of T3 Code and reacts live when your agents work, finish, or idle.",
       icon: "games",
-      type: "widget",
+      type: "pet",
       category: "games",
       permissions: [],
       contentOnly: false,
-      sidebar: true,
+      sidebar: false,
       fingerprint: "builtin",
       enabled: isEnabled("orca-pet"),
       needsApproval: false,
-      snapshot: {
-        label: `${petState.icon} Orca Pet`,
-        value: `${petState.energy}%`,
-        detail: `Mood: ${petState.mood}`,
-        tone: petState.energy >= 60 ? "ok" : "warning",
-        actions: [
-          { id: "pet", label: "Pet" },
-          { id: "feed", label: "Feed" },
-          { id: "nap", label: "Nap" },
-        ],
-      },
+      snapshot: null,
       error: null,
     },
     {
@@ -1592,54 +1592,6 @@ function buildLocalState(
           { id: "toggle", label: pomoState.running ? "Pause" : "Start" },
           { id: "break", label: "5m Break" },
           { id: "reset", label: "Reset" },
-        ],
-      },
-      error: null,
-    },
-    {
-      id: "world-clock",
-      name: "World Clock & Session",
-      version: "1.0.0",
-      description: "Compact floating local time, UTC clock, and current session timer.",
-      icon: "commands",
-      type: "widget",
-      category: "commands",
-      permissions: [],
-      contentOnly: false,
-      sidebar: true,
-      fingerprint: "builtin",
-      enabled: isEnabled("world-clock"),
-      needsApproval: false,
-      snapshot: {
-        label: "Clock",
-        value: localTime,
-        detail: `${utcTime} · Session ${elapsedMin}m`,
-        tone: "neutral",
-      },
-      error: null,
-    },
-    {
-      id: "quick-scroll",
-      name: "Quick Thread Jump",
-      version: "1.0.0",
-      description: "Floating Top / Bottom quick-scroll controls for long agent conversations.",
-      icon: "commands",
-      type: "widget",
-      category: "commands",
-      permissions: [],
-      contentOnly: false,
-      sidebar: true,
-      fingerprint: "builtin",
-      enabled: isEnabled("quick-scroll"),
-      needsApproval: false,
-      snapshot: {
-        label: "Quick Scroll",
-        value: "Thread",
-        detail: "Jump to top or bottom",
-        tone: "neutral",
-        actions: [
-          { id: "top", label: "Top" },
-          { id: "bottom", label: "Bottom" },
         ],
       },
       error: null,
@@ -2024,13 +1976,12 @@ async function runBatteryAction(actionId: string): Promise<void> {
   }
 }
 
-async function fetchSysinfoSnapshot(): Promise<PluginWidgetSnapshot | null> {
+async function fetchHostsTelemetry(): Promise<HostsTelemetryMap | null> {
   try {
-    const res = await fetch(T3OS_SYSINFO_API);
+    const res = await fetch(HOSTS_TELEMETRY_API);
     if (!res.ok) return null;
-    const contentType = res.headers.get("content-type") ?? "";
-    if (!contentType.includes("application/json")) return null;
-    return (await res.json()) as PluginWidgetSnapshot;
+    const json = (await res.json()) as { hosts?: HostsTelemetryMap };
+    return json.hosts ?? null;
   } catch {
     return null;
   }
@@ -2069,16 +2020,16 @@ function useExtensionsState() {
 
   const publishLocal = useCallback(
     async (data: LocalExtensionsData) => {
-      const [battery, sysinfo, daemonBots] = await Promise.all([
+      const [battery, hostsTelemetry, daemonBots] = await Promise.all([
         fetchBatterySnapshot(),
-        fetchSysinfoSnapshot(),
+        fetchHostsTelemetry(),
         fetchBotsFromDaemon(),
       ]);
       const merged: LocalExtensionsData = daemonBots ? { ...data, bots: daemonBots } : data;
       if (daemonBots) {
         writeLocalExtensions(merged);
       }
-      publish(buildLocalState(merged, battery, sysinfo));
+      publish(buildLocalState(merged, battery, hostsTelemetry));
     },
     [publish],
   );
@@ -2144,7 +2095,15 @@ function useExtensionsState() {
           url === "/api/extensions/plugins/t3os-battery/action"
         ) {
           const actionId = (body as { actionId?: unknown } | undefined)?.actionId;
-          if (typeof actionId === "string") await runBatteryAction(actionId);
+          if (typeof actionId === "string") {
+            if (!handleBuiltinWidgetAction("t3os-battery", actionId)) {
+              await fetch(`${HOSTS_ACTION_API}/t3os-1/action`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ actionId }),
+              }).catch(() => runBatteryAction(actionId));
+            }
+          }
           await publishLocal(readLocalExtensions());
         } else if (url.startsWith("/api/extensions/plugins/") && url.endsWith("/action")) {
           const pluginId = url.slice("/api/extensions/plugins/".length, -"/action".length);
@@ -2192,6 +2151,143 @@ function useExtensionsState() {
  * Floating overlay widgets (like Orca's Pet / Battery Watcher plugin)
  * sitting cleanly on top of the screen, draggable with saved position.
  */
+
+/**
+ * Real animated pixel-art Orca pet that swims/walks along the bottom edge of T3 Code,
+ * flips direction on turn, reacts live to working/idle threads, and hops with hearts on click.
+ */
+const RoamingOrcaPet = memo(function RoamingOrcaPet() {
+  const threadShells = useAtomValue(environmentThreadShells.threadShellsAtom);
+  const anyWorking = threadShells.some((t) => isThreadWorking(t));
+  const [x, setX] = useState(140);
+  const [dir, setDir] = useState<1 | -1>(1);
+  const [frame, setFrame] = useState(0);
+  const [bubble, setBubble] = useState<string | null>(null);
+  const [hop, setHop] = useState(false);
+  const [sleeping, setSleeping] = useState(false);
+  const idleTicksRef = useRef(0);
+  const prevWorkingRef = useRef(anyWorking);
+
+  useEffect(() => {
+    if (prevWorkingRef.current && !anyWorking) {
+      setSleeping(false);
+      setHop(true);
+      setBubble("Done!");
+      const t = window.setTimeout(() => {
+        setHop(false);
+        setBubble(null);
+      }, 2200);
+      prevWorkingRef.current = anyWorking;
+      return () => window.clearTimeout(t);
+    }
+    if (anyWorking) {
+      setSleeping(false);
+      idleTicksRef.current = 0;
+    }
+    prevWorkingRef.current = anyWorking;
+  }, [anyWorking]);
+
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      setFrame((f) => (f + 1) % 4);
+      if (!anyWorking) {
+        idleTicksRef.current += 1;
+        if (idleTicksRef.current > 70) {
+          setSleeping(true);
+          return;
+        }
+      }
+      setSleeping(false);
+      setX((prev) => {
+        const speed = anyWorking ? 4.5 : 2.1;
+        const maxX = Math.max(220, window.innerWidth - 96);
+        let next = prev + dir * speed;
+        if (next >= maxX) {
+          next = maxX;
+          setDir(-1);
+        } else if (next <= 72) {
+          next = 72;
+          setDir(1);
+        }
+        return next;
+      });
+    }, 110);
+    return () => window.clearInterval(id);
+  }, [anyWorking, dir]);
+
+  const bobY = sleeping ? 2 : hop ? -14 : frame % 2 === 0 ? 0 : -3;
+  const tailSwing = sleeping ? 0 : frame % 2 === 0 ? -4 : 4;
+
+  return createPortal(
+    <button
+      type="button"
+      onClick={() => {
+        idleTicksRef.current = 0;
+        setSleeping(false);
+        setHop(true);
+        setBubble("♥");
+        window.setTimeout(() => {
+          setHop(false);
+          setBubble(null);
+        }, 1200);
+      }}
+      title={
+        anyWorking
+          ? "Orca Pet: agents working!"
+          : sleeping
+            ? "Orca Pet: napping (click to wake)"
+            : "Orca Pet (click to pet)"
+      }
+      className="fixed bottom-1.5 z-[85] cursor-pointer select-none border-0 bg-transparent p-0 outline-none"
+      style={{
+        left: `${Math.round(x)}px`,
+        transform: `translateY(${bobY}px)`,
+        transition: "transform 110ms ease-out",
+      }}
+    >
+      {bubble || sleeping || anyWorking ? (
+        <span className="pointer-events-none absolute -top-5 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full border border-border/80 bg-background/90 px-1.5 py-0.5 text-3xs font-semibold text-foreground shadow-xs">
+          {bubble ?? (anyWorking ? "⚡" : "zZz")}
+        </span>
+      ) : null}
+      <svg
+        width="56"
+        height="34"
+        viewBox="0 0 56 34"
+        fill="none"
+        style={{
+          transform: dir === -1 ? "scaleX(-1)" : undefined,
+          filter: "drop-shadow(0 4px 6px rgba(0,0,0,0.35))",
+        }}
+      >
+        <path
+          d={`M8 18 L1 ${11 + tailSwing} L4 18 L1 ${25 + tailSwing} Z`}
+          fill="var(--color-zinc-900)"
+        />
+        <path d="M26 10 L22 1 L32 9 Z" fill="var(--color-zinc-900)" />
+        <ellipse cx="30" cy="18" rx="22" ry="11" fill="var(--color-zinc-900)" />
+        <path d="M16 23 C22 29 40 29 48 22 C41 24 24 24 16 23 Z" fill="var(--color-zinc-50)" />
+        <ellipse cx="42" cy="14" rx="4.5" ry="2.4" fill="var(--color-zinc-50)" />
+        {sleeping ? (
+          <line
+            x1="40.5"
+            y1="14.5"
+            x2="43.5"
+            y2="14.5"
+            stroke="var(--color-zinc-900)"
+            strokeWidth="1.4"
+            strokeLinecap="round"
+          />
+        ) : (
+          <circle cx="42.5" cy="14.2" r="1.4" fill="var(--color-zinc-900)" />
+        )}
+        <path d={`M29 22 L24 ${30 + (frame % 2)} L33 25 Z`} fill="var(--color-zinc-800)" />
+      </svg>
+    </button>,
+    document.body,
+  );
+});
+
 export const FloatingPluginWidgets = memo(function FloatingPluginWidgets() {
   const { state, busyId, mutate } = useExtensionsState();
   const [pos, setPos] = useState<{ x: number; y: number }>(() => {
@@ -2236,77 +2332,87 @@ export const FloatingPluginWidgets = memo(function FloatingPluginWidgets() {
     };
   }, []);
 
+  const petEnabled = (state?.plugins ?? []).some((p) => p.id === "orca-pet" && p.enabled);
   const overlayPlugins = (state?.plugins ?? []).filter(
     (p) => p.enabled && !p.needsApproval && p.snapshot,
   );
-  if (overlayPlugins.length === 0) return null;
+  if (overlayPlugins.length === 0 && !petEnabled) return null;
 
-  return createPortal(
-    <div
-      className="fixed z-[80] flex flex-col gap-1.5 select-none"
-      style={{ left: `${pos.x}px`, top: `${pos.y}px` }}
-    >
-      {overlayPlugins.map((plugin) => (
-        <div
-          key={plugin.id}
-          className="flex min-w-[205px] items-center gap-2 rounded-xl border border-border/80 bg-background/90 px-2.5 py-2 text-xs shadow-lg backdrop-blur-md"
-        >
-          <span
-            onPointerDown={(e) => {
-              dragRef.current = { dx: e.clientX - pos.x, dy: e.clientY - pos.y };
-            }}
-            className="cursor-grab text-muted-foreground/60 hover:text-muted-foreground active:cursor-grabbing"
-            title="Drag to move"
-          >
-            <GripHorizontal className="size-3.5" />
-          </span>
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center justify-between gap-2">
-              <span className="flex items-center gap-1 truncate font-medium text-foreground">
-                {plugin.icon === "battery" ? (
-                  <BatteryCharging className="size-3.5 shrink-0 text-success" />
-                ) : (
-                  <Terminal className="size-3.5 shrink-0" />
-                )}
-                {plugin.snapshot!.label}
-              </span>
-              <span className={`font-semibold tabular-nums ${toneClass(plugin.snapshot!.tone)}`}>
-                {plugin.snapshot!.value}
-              </span>
-            </div>
-            {plugin.snapshot!.detail ? (
-              <div className="truncate text-3xs text-muted-foreground">
-                {plugin.snapshot!.detail}
-              </div>
-            ) : null}
-            {plugin.snapshot!.actions && plugin.snapshot!.actions.length > 0 ? (
-              <div className="mt-1 flex flex-wrap gap-1">
-                {plugin.snapshot!.actions.map((action) => (
-                  <button
-                    key={action.id}
-                    type="button"
-                    disabled={busyId === `${plugin.id}:${action.id}`}
-                    onClick={() =>
-                      void mutate(
-                        `/api/extensions/plugins/${plugin.id}/action`,
-                        `${plugin.id}:${action.id}`,
-                        {
-                          actionId: action.id,
-                        },
-                      )
-                    }
-                    className="rounded border border-border bg-muted/60 px-1.5 py-0.5 text-3xs font-medium text-foreground hover:bg-accent disabled:opacity-50"
+  return (
+    <>
+      {petEnabled ? <RoamingOrcaPet /> : null}
+      {overlayPlugins.length > 0
+        ? createPortal(
+            <div
+              className="fixed z-[80] flex flex-col gap-1.5 select-none"
+              style={{ left: `${pos.x}px`, top: `${pos.y}px` }}
+            >
+              {overlayPlugins.map((plugin) => (
+                <div
+                  key={plugin.id}
+                  className="flex min-w-[205px] items-center gap-2 rounded-xl border border-border/80 bg-background/90 px-2.5 py-2 text-xs shadow-lg backdrop-blur-md"
+                >
+                  <span
+                    onPointerDown={(e) => {
+                      dragRef.current = { dx: e.clientX - pos.x, dy: e.clientY - pos.y };
+                    }}
+                    className="cursor-grab text-muted-foreground/60 hover:text-muted-foreground active:cursor-grabbing"
+                    title="Drag to move"
                   >
-                    {action.label}
-                  </button>
-                ))}
-              </div>
-            ) : null}
-          </div>
-        </div>
-      ))}
-    </div>,
-    document.body,
+                    <GripHorizontal className="size-3.5" />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="flex items-center gap-1 truncate font-medium text-foreground">
+                        {plugin.icon === "battery" ? (
+                          <BatteryCharging className="size-3.5 shrink-0 text-success" />
+                        ) : (
+                          <Terminal className="size-3.5 shrink-0" />
+                        )}
+                        {plugin.snapshot!.label}
+                      </span>
+                      <span
+                        className={`font-semibold tabular-nums ${toneClass(plugin.snapshot!.tone)}`}
+                      >
+                        {plugin.snapshot!.value}
+                      </span>
+                    </div>
+                    {plugin.snapshot!.detail ? (
+                      <div className="truncate text-3xs text-muted-foreground">
+                        {plugin.snapshot!.detail}
+                      </div>
+                    ) : null}
+                    {plugin.snapshot!.actions && plugin.snapshot!.actions.length > 0 ? (
+                      <div className="mt-1 flex flex-wrap gap-1">
+                        {plugin.snapshot!.actions.map((action) => (
+                          <button
+                            key={action.id}
+                            type="button"
+                            disabled={busyId === `${plugin.id}:${action.id}`}
+                            onClick={() =>
+                              void mutate(
+                                `/api/extensions/plugins/${plugin.id}/action`,
+                                `${plugin.id}:${action.id}`,
+                                {
+                                  actionId: action.id,
+                                },
+                              )
+                            }
+                            className="rounded border border-border bg-muted/60 px-1.5 py-0.5 text-3xs font-medium text-foreground hover:bg-accent disabled:opacity-50"
+                          >
+                            {action.label}
+                          </button>
+                        ))}
+                      </div>
+                    ) : null}
+                  </div>
+                </div>
+              ))}
+            </div>,
+            document.body,
+          )
+        : null}
+    </>
   );
 });
 
