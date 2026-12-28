@@ -1,6 +1,7 @@
 /* oxlint-disable t3code/no-untranslated-copy, t3code/no-native-title-tooltip, t3code/no-manual-memo, t3code/no-unreasoned-state-sync, react/set-state-in-effect -- Custom fork UI uses English-only labels, native title tooltips, and imperative state subscriptions. */
 import {
   ArrowLeft,
+  ArrowUp,
   BatteryCharging,
   Bot,
   Check,
@@ -20,7 +21,6 @@ import {
   Plus,
   Puzzle,
   RefreshCw,
-  Send,
   Server,
   Shapes,
   ShieldAlert,
@@ -47,6 +47,7 @@ import { resolvePrimaryEnvironmentHttpUrl } from "../../environments/primary";
 import { environmentThreadShells } from "../../state/threads";
 import { setAppearanceMode, setTheme } from "../../hooks/useTheme";
 import { getThemeDefinition, installCustomTheme, updateCustomTheme } from "../../themePalette";
+import ChatMarkdown from "../ChatMarkdown";
 import { SidebarInset } from "../ui/sidebar";
 import { useNavigateToMainApp } from "./mainAppLocation";
 import orcaBotTemplates from "./orca-bot-templates.json";
@@ -1498,10 +1499,10 @@ function buildLocalState(
     },
     {
       id: "orca-pet",
-      name: "Roaming Orca Pet",
-      version: "2.0.0",
+      name: "Sidebar Pets (VS Code Pets)",
+      version: "3.0.0",
       description:
-        "Animated pixel Orca companion that swims across the bottom of T3 Code and reacts live when your agents work, finish, or idle.",
+        "Configurable animated pets habitat pane in the sidebar (Orca, Cat, Dog, Fox, Duck, Crab) with ball throw and live agent reactions.",
       icon: "games",
       type: "pet",
       category: "games",
@@ -2097,139 +2098,361 @@ function useExtensionsState() {
  * sitting cleanly on top of the screen, draggable with saved position.
  */
 
+type PetSpecies = "orca" | "cat" | "dog" | "fox" | "duck" | "crab";
+
+interface SidebarPet {
+  id: string;
+  species: PetSpecies;
+  name: string;
+  x: number;
+  dir: 1 | -1;
+}
+
+const PET_CATALOG: Record<PetSpecies, { label: string; color: string; accent: string }> = {
+  orca: { label: "Orca", color: "var(--color-zinc-900)", accent: "var(--color-zinc-50)" },
+  cat: { label: "Cat", color: "var(--color-amber-500)", accent: "var(--color-amber-100)" },
+  dog: { label: "Dog", color: "var(--color-amber-700)", accent: "var(--color-amber-200)" },
+  fox: { label: "Fox", color: "var(--color-orange-500)", accent: "var(--color-zinc-50)" },
+  duck: { label: "Duck", color: "var(--color-yellow-400)", accent: "var(--color-orange-500)" },
+  crab: { label: "Crab", color: "var(--color-rose-500)", accent: "var(--color-rose-200)" },
+};
+
+const SIDEBAR_PETS_KEY = "t3:sidebar-pets-v1";
+
+function loadSidebarPets(): SidebarPet[] {
+  try {
+    const parsed = JSON.parse(window.localStorage.getItem(SIDEBAR_PETS_KEY) ?? "null") as
+      | SidebarPet[]
+      | null;
+    if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+  } catch {
+    // Ignore storage failures.
+  }
+  return [{ id: "pet-1", species: "orca", name: "Orca", x: 64, dir: 1 }];
+}
+
+function PetSprite({
+  species,
+  sleeping,
+  frame,
+}: {
+  species: PetSpecies;
+  sleeping: boolean;
+  frame: number;
+}) {
+  const { color, accent } = PET_CATALOG[species];
+  const legOffset = sleeping ? 0 : frame % 2 === 0 ? 0 : 2;
+  if (species === "orca") {
+    const tail = sleeping ? 0 : frame % 2 === 0 ? -3 : 3;
+    return (
+      <svg width="36" height="22" viewBox="0 0 56 34" fill="none">
+        <path d={`M8 18 L1 ${11 + tail} L4 18 L1 ${25 + tail} Z`} fill={color} />
+        <path d="M26 10 L22 1 L32 9 Z" fill={color} />
+        <ellipse cx="30" cy="18" rx="22" ry="11" fill={color} />
+        <path d="M16 23 C22 29 40 29 48 22 C41 24 24 24 16 23 Z" fill={accent} />
+        <ellipse cx="42" cy="14" rx="4.5" ry="2.4" fill={accent} />
+        {sleeping ? (
+          <line x1="40.5" y1="14.5" x2="43.5" y2="14.5" stroke={color} strokeWidth="1.5" />
+        ) : (
+          <circle cx="42.5" cy="14.2" r="1.4" fill={color} />
+        )}
+      </svg>
+    );
+  }
+  if (species === "crab") {
+    return (
+      <svg width="30" height="22" viewBox="0 0 40 28" fill="none">
+        <ellipse cx="20" cy="17" rx="12" ry="7" fill={color} />
+        <circle cx="15" cy="12" r="2.2" fill={accent} />
+        <circle cx="25" cy="12" r="2.2" fill={accent} />
+        <circle cx="15" cy="12" r="1" fill="var(--color-zinc-900)" />
+        <circle cx="25" cy="12" r="1" fill="var(--color-zinc-900)" />
+        <path
+          d={`M8 15 L3 ${9 - legOffset} L9 11`}
+          stroke={color}
+          strokeWidth="2.5"
+          strokeLinecap="round"
+        />
+        <path
+          d={`M32 15 L37 ${9 - legOffset} L31 11`}
+          stroke={color}
+          strokeWidth="2.5"
+          strokeLinecap="round"
+        />
+        <line x1="12" y1="23" x2="10" y2={26 - legOffset} stroke={color} strokeWidth="2" />
+        <line x1="20" y1="24" x2="20" y2={27 - (2 - legOffset)} stroke={color} strokeWidth="2" />
+        <line x1="28" y1="23" x2="30" y2={26 - legOffset} stroke={color} strokeWidth="2" />
+      </svg>
+    );
+  }
+  if (species === "duck") {
+    return (
+      <svg width="30" height="22" viewBox="0 0 40 28" fill="none">
+        <ellipse cx="18" cy="18" rx="11" ry="7" fill={color} />
+        <circle cx="27" cy="11" r="6" fill={color} />
+        <path d="M32 11 L38 12.5 L32 14 Z" fill={accent} />
+        {sleeping ? (
+          <line x1="26" y1="10" x2="29" y2="10" stroke="var(--color-zinc-900)" strokeWidth="1.4" />
+        ) : (
+          <circle cx="28" cy="10" r="1.2" fill="var(--color-zinc-900)" />
+        )}
+        <line x1="15" y1="24" x2="15" y2={27 - legOffset} stroke={accent} strokeWidth="2" />
+        <line x1="21" y1="24" x2="21" y2={27 - (2 - legOffset)} stroke={accent} strokeWidth="2" />
+      </svg>
+    );
+  }
+  // Cat, Dog, Fox (cute quadruped sprite with ears & wagging tail)
+  const earTip = species === "dog" ? 13 : 3;
+  return (
+    <svg width="32" height="22" viewBox="0 0 44 30" fill="none">
+      {/* Wagging tail */}
+      <path
+        d={`M9 17 Q3 ${10 + legOffset} 6 7`}
+        stroke={color}
+        strokeWidth="3"
+        strokeLinecap="round"
+        fill="none"
+      />
+      {/* Body */}
+      <rect x="9" y="13" width="20" height="10" rx="5" fill={color} />
+      {/* Head */}
+      <circle cx="31" cy="12" r="7" fill={color} />
+      {/* Ears */}
+      <path d={`M26 7 L24 ${earTip} L29 6 Z`} fill={color} />
+      <path d={`M33 6 L37 ${earTip} L36 9 Z`} fill={color} />
+      {/* Snout/cheek accent */}
+      <ellipse cx="34" cy="14" rx="3.2" ry="2.2" fill={accent} />
+      {sleeping ? (
+        <line x1="30" y1="11" x2="33" y2="11" stroke="var(--color-zinc-900)" strokeWidth="1.4" />
+      ) : (
+        <circle cx="32" cy="11" r="1.2" fill="var(--color-zinc-900)" />
+      )}
+      {/* Legs */}
+      <line
+        x1="13"
+        y1="22"
+        x2="13"
+        y2={28 - legOffset}
+        stroke={color}
+        strokeWidth="2.6"
+        strokeLinecap="round"
+      />
+      <line
+        x1="18"
+        y1="22"
+        x2="18"
+        y2={28 - (2 - legOffset)}
+        stroke={color}
+        strokeWidth="2.6"
+        strokeLinecap="round"
+      />
+      <line
+        x1="24"
+        y1="22"
+        x2="24"
+        y2={28 - legOffset}
+        stroke={color}
+        strokeWidth="2.6"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
 /**
- * Real animated pixel-art Orca pet that swims/walks along the bottom edge of T3 Code,
- * flips direction on turn, reacts live to working/idle threads, and hops with hearts on click.
+ * VS Code Pets-style configurable habitat pane embedded at the bottom of the sidebar.
  */
-const RoamingOrcaPet = memo(function RoamingOrcaPet() {
+export const SidebarPetsPane = memo(function SidebarPetsPane() {
+  const { state } = useExtensionsState();
+  const petEnabled = (state?.plugins ?? []).some((p) => p.id === "orca-pet" && p.enabled);
   const threadShells = useAtomValue(environmentThreadShells.threadShellsAtom);
   const anyWorking = threadShells.some((t) => isThreadWorking(t));
-  const [x, setX] = useState(140);
-  const [dir, setDir] = useState<1 | -1>(1);
+  const [pets, setPets] = useState<SidebarPet[]>(() => loadSidebarPets());
+  const [showPicker, setShowPicker] = useState(false);
   const [frame, setFrame] = useState(0);
-  const [bubble, setBubble] = useState<string | null>(null);
-  const [hop, setHop] = useState(false);
   const [sleeping, setSleeping] = useState(false);
+  const [ballX, setBallX] = useState<number | null>(null);
+  const [heartPetId, setHeartPetId] = useState<string | null>(null);
+  const containerRef = useRef<HTMLDivElement | null>(null);
   const idleTicksRef = useRef(0);
-  const prevWorkingRef = useRef(anyWorking);
+
+  const savePets = (next: SidebarPet[]) => {
+    setPets(next);
+    try {
+      window.localStorage.setItem(SIDEBAR_PETS_KEY, JSON.stringify(next));
+    } catch {
+      // Ignore storage failures.
+    }
+  };
+
+  const addPet = (species: PetSpecies) => {
+    const id = `pet-${Date.now().toString(36)}`;
+    const next: SidebarPet[] = [
+      ...pets.slice(-5),
+      {
+        id,
+        species,
+        name: PET_CATALOG[species].label,
+        x: 24 + Math.floor(Math.random() * 140),
+        dir: Math.random() > 0.5 ? 1 : -1,
+      },
+    ];
+    savePets(next);
+    setShowPicker(false);
+    idleTicksRef.current = 0;
+    setSleeping(false);
+  };
+
+  const throwBall = () => {
+    const width = containerRef.current?.clientWidth ?? 220;
+    const target = Math.max(
+      24,
+      Math.min(width - 28, Math.floor(Math.random() * (width - 40)) + 20),
+    );
+    setBallX(target);
+    idleTicksRef.current = 0;
+    setSleeping(false);
+    window.setTimeout(() => setBallX(null), 5000);
+  };
 
   useEffect(() => {
-    if (prevWorkingRef.current && !anyWorking) {
-      setSleeping(false);
-      setHop(true);
-      setBubble("Done!");
-      const t = window.setTimeout(() => {
-        setHop(false);
-        setBubble(null);
-      }, 2200);
-      prevWorkingRef.current = anyWorking;
-      return () => window.clearTimeout(t);
-    }
-    if (anyWorking) {
-      setSleeping(false);
-      idleTicksRef.current = 0;
-    }
-    prevWorkingRef.current = anyWorking;
-  }, [anyWorking]);
-
-  useEffect(() => {
+    if (!petEnabled) return;
     const id = window.setInterval(() => {
       setFrame((f) => (f + 1) % 4);
-      if (!anyWorking) {
+      if (!anyWorking && ballX === null) {
         idleTicksRef.current += 1;
-        if (idleTicksRef.current > 70) {
+        if (idleTicksRef.current > 90) {
           setSleeping(true);
           return;
         }
+      } else {
+        idleTicksRef.current = 0;
       }
       setSleeping(false);
-      setX((prev) => {
-        const speed = anyWorking ? 4.5 : 2.1;
-        const maxX = Math.max(220, window.innerWidth - 96);
-        let next = prev + dir * speed;
-        if (next >= maxX) {
-          next = maxX;
-          setDir(-1);
-        } else if (next <= 72) {
-          next = 72;
-          setDir(1);
-        }
-        return next;
-      });
-    }, 110);
+      const maxX = Math.max(120, (containerRef.current?.clientWidth ?? 230) - 42);
+      setPets((prev) =>
+        prev.map((pet, idx) => {
+          const speed = ballX !== null ? 4.2 : anyWorking ? 3.2 : 1.4 + (idx % 2) * 0.4;
+          if (ballX !== null) {
+            const dx = ballX - pet.x;
+            if (Math.abs(dx) < 8) return pet;
+            const nextDir: 1 | -1 = dx > 0 ? 1 : -1;
+            return { ...pet, x: pet.x + nextDir * speed, dir: nextDir };
+          }
+          let nextX = pet.x + pet.dir * speed;
+          let nextDir = pet.dir;
+          if (nextX >= maxX) {
+            nextX = maxX;
+            nextDir = -1;
+          } else if (nextX <= 8) {
+            nextX = 8;
+            nextDir = 1;
+          }
+          return { ...pet, x: nextX, dir: nextDir };
+        }),
+      );
+    }, 120);
     return () => window.clearInterval(id);
-  }, [anyWorking, dir]);
+  }, [anyWorking, ballX, petEnabled]);
 
-  const bobY = sleeping ? 2 : hop ? -14 : frame % 2 === 0 ? 0 : -3;
-  const tailSwing = sleeping ? 0 : frame % 2 === 0 ? -4 : 4;
+  if (!petEnabled) return null;
 
-  return createPortal(
-    <button
-      type="button"
-      onClick={() => {
-        idleTicksRef.current = 0;
-        setSleeping(false);
-        setHop(true);
-        setBubble("♥");
-        window.setTimeout(() => {
-          setHop(false);
-          setBubble(null);
-        }, 1200);
-      }}
-      title={
-        anyWorking
-          ? "Orca Pet: agents working!"
-          : sleeping
-            ? "Orca Pet: napping (click to wake)"
-            : "Orca Pet (click to pet)"
-      }
-      className="fixed bottom-1.5 z-[85] cursor-pointer select-none border-0 bg-transparent p-0 outline-none"
-      style={{
-        left: `${Math.round(x)}px`,
-        transform: `translateY(${bobY}px)`,
-        transition: "transform 110ms ease-out",
-      }}
-    >
-      {bubble || sleeping || anyWorking ? (
-        <span className="pointer-events-none absolute -top-5 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full border border-border/80 bg-background/90 px-1.5 py-0.5 text-3xs font-semibold text-foreground shadow-xs">
-          {bubble ?? (anyWorking ? "⚡" : "zZz")}
+  return (
+    <div className="shrink-0 border-t border-sidebar-border/60 bg-sidebar/80 px-2.5 py-1.5 select-none">
+      <div className="mb-1 flex items-center justify-between text-3xs text-muted-foreground">
+        <span className="font-semibold text-foreground/85">
+          Pets ({pets.length}){anyWorking ? " · Working" : sleeping ? " · Napping" : ""}
         </span>
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            onClick={throwBall}
+            className="cursor-pointer rounded px-1.5 py-0.5 hover:bg-sidebar-row-hover hover:text-foreground"
+            title="Throw ball"
+          >
+            Ball
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowPicker((v) => !v)}
+            className="cursor-pointer rounded px-1.5 py-0.5 hover:bg-sidebar-row-hover hover:text-foreground"
+            title="Add or change pets"
+          >
+            + Pet
+          </button>
+        </div>
+      </div>
+
+      {showPicker ? (
+        <div className="mb-1.5 flex flex-wrap gap-1 rounded-lg border border-border/60 bg-background/80 p-1.5">
+          {(Object.keys(PET_CATALOG) as PetSpecies[]).map((sp) => (
+            <button
+              key={sp}
+              type="button"
+              onClick={() => addPet(sp)}
+              className="cursor-pointer rounded border border-border/70 px-1.5 py-0.5 text-3xs hover:bg-accent"
+            >
+              + {PET_CATALOG[sp].label}
+            </button>
+          ))}
+          {pets.length > 1 ? (
+            <button
+              type="button"
+              onClick={() => savePets(pets.slice(0, 1))}
+              className="cursor-pointer rounded border border-border/70 px-1.5 py-0.5 text-3xs text-muted-foreground hover:text-error"
+            >
+              Reset
+            </button>
+          ) : null}
+        </div>
       ) : null}
-      <svg
-        width="56"
-        height="34"
-        viewBox="0 0 56 34"
-        fill="none"
-        style={{
-          transform: dir === -1 ? "scaleX(-1)" : undefined,
-          filter: "drop-shadow(0 4px 6px rgba(0,0,0,0.35))",
-        }}
+
+      <div
+        ref={containerRef}
+        className="relative h-[66px] w-full overflow-hidden rounded-lg border border-sidebar-border/60 bg-background/40"
       >
-        <path
-          d={`M8 18 L1 ${11 + tailSwing} L4 18 L1 ${25 + tailSwing} Z`}
-          fill="var(--color-zinc-900)"
-        />
-        <path d="M26 10 L22 1 L32 9 Z" fill="var(--color-zinc-900)" />
-        <ellipse cx="30" cy="18" rx="22" ry="11" fill="var(--color-zinc-900)" />
-        <path d="M16 23 C22 29 40 29 48 22 C41 24 24 24 16 23 Z" fill="var(--color-zinc-50)" />
-        <ellipse cx="42" cy="14" rx="4.5" ry="2.4" fill="var(--color-zinc-50)" />
-        {sleeping ? (
-          <line
-            x1="40.5"
-            y1="14.5"
-            x2="43.5"
-            y2="14.5"
-            stroke="var(--color-zinc-900)"
-            strokeWidth="1.4"
-            strokeLinecap="round"
+        {/* Subtle floor horizon */}
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-3 bg-muted/50" />
+        {ballX !== null ? (
+          <span
+            className="pointer-events-none absolute bottom-2 size-2.5 rounded-full bg-primary shadow-xs"
+            style={{ left: `${ballX}px` }}
           />
-        ) : (
-          <circle cx="42.5" cy="14.2" r="1.4" fill="var(--color-zinc-900)" />
-        )}
-        <path d={`M29 22 L24 ${30 + (frame % 2)} L33 25 Z`} fill="var(--color-zinc-800)" />
-      </svg>
-    </button>,
-    document.body,
+        ) : null}
+        {pets.map((pet) => {
+          const isHeart = heartPetId === pet.id;
+          const bob = sleeping ? 1 : isHeart ? -9 : frame % 2 === 0 ? 0 : -2;
+          return (
+            <button
+              key={pet.id}
+              type="button"
+              onClick={() => {
+                idleTicksRef.current = 0;
+                setSleeping(false);
+                setHeartPetId(pet.id);
+                window.setTimeout(() => setHeartPetId(null), 900);
+              }}
+              title={`${pet.name} (click to pet)`}
+              className="absolute bottom-2 cursor-pointer border-0 bg-transparent p-0 outline-none"
+              style={{
+                left: `${Math.round(pet.x)}px`,
+                transform: `translateY(${bob}px)`,
+                transition: "transform 110ms ease-out",
+              }}
+            >
+              {isHeart || sleeping || anyWorking ? (
+                <span className="pointer-events-none absolute -top-4 left-1/2 -translate-x-1/2 rounded bg-background/90 px-1 text-3xs font-semibold text-foreground">
+                  {isHeart ? "♥" : anyWorking ? "⚡" : "zZz"}
+                </span>
+              ) : null}
+              <div style={{ transform: pet.dir === -1 ? "scaleX(-1)" : undefined }}>
+                <PetSprite species={pet.species} sleeping={sleeping} frame={frame} />
+              </div>
+            </button>
+          );
+        })}
+      </div>
+    </div>
   );
 });
 
@@ -2287,15 +2510,13 @@ export const FloatingPluginWidgets = memo(function FloatingPluginWidgets() {
     };
   }, []);
 
-  const petEnabled = (state?.plugins ?? []).some((p) => p.id === "orca-pet" && p.enabled);
   const overlayPlugins = (state?.plugins ?? []).filter(
     (p) => p.enabled && !p.needsApproval && p.snapshot,
   );
-  if (overlayPlugins.length === 0 && !petEnabled) return null;
+  if (overlayPlugins.length === 0) return null;
 
   return (
     <>
-      {petEnabled ? <RoamingOrcaPet /> : null}
       {overlayPlugins.map((plugin, idx) => {
         const pos = positions[plugin.id] ?? defaultPosForIndex(idx);
         return createPortal(
@@ -3155,53 +3376,72 @@ const NativeBotChatView = memo(function NativeBotChatView({
 
       {tab === "chat" ? (
         <>
-          <div className="scrollbar-gutter-both min-h-0 flex-1 overflow-y-auto px-4 py-4">
-            <div className="mx-auto flex max-w-3xl flex-col gap-3">
-              {bot?.description ? (
-                <div className="rounded-lg border border-border/60 bg-muted/30 px-3.5 py-2.5 text-xs text-muted-foreground">
-                  <div className="font-semibold text-foreground">
-                    {bot.name} (24/7 Autonomous Bot)
+          <div className="scrollbar-gutter-both min-h-0 flex-1 overflow-y-auto px-5 py-6">
+            <div className="mx-auto flex max-w-3xl flex-col gap-6">
+              {(data?.messages ?? []).length === 0 && bot ? (
+                <div className="my-8 flex flex-col items-center gap-2 text-center">
+                  <MascotAvatar avatar={bot.avatar} size="lg" alt={bot.name} />
+                  <div className="text-base font-semibold text-foreground">{bot.name}</div>
+                  {bot.description ? (
+                    <p className="max-w-md text-xs text-muted-foreground">{bot.description}</p>
+                  ) : null}
+                  <div className="mt-1 flex flex-wrap justify-center gap-1.5 text-3xs text-muted-foreground">
+                    <span className="rounded-full border border-border/70 px-2 py-0.5">
+                      24/7 VPS Runtime (oci-main)
+                    </span>
+                    <span className="rounded-full border border-border/70 px-2 py-0.5">
+                      {data?.activeModel ?? "opencode/deepseek-v4.1-flash-free"}
+                    </span>
+                    {bot.intervalMinutes ? (
+                      <span className="rounded-full border border-border/70 px-2 py-0.5">
+                        Auto routine every {bot.intervalMinutes}m
+                      </span>
+                    ) : (
+                      <span className="rounded-full border border-border/70 px-2 py-0.5">
+                        Manual only
+                      </span>
+                    )}
                   </div>
-                  <div className="mt-0.5">{bot.description}</div>
-                  {bot.watches ? <div className="mt-1 text-3xs">Watches: {bot.watches}</div> : null}
                 </div>
               ) : null}
 
-              {(data?.messages ?? []).map((msg) => (
-                <div
-                  key={msg.id}
-                  className={`flex flex-col gap-1 rounded-xl border px-3.5 py-2.5 text-xs ${
-                    msg.role === "assistant"
-                      ? "border-border/70 bg-card/70 text-foreground"
-                      : msg.role === "schedule"
-                        ? "border-warning/30 bg-warning/5 text-foreground"
-                        : "ml-10 border-primary/30 bg-primary/10 text-foreground"
-                  }`}
-                >
-                  <div className="flex items-center justify-between text-3xs text-muted-foreground">
-                    <span className="font-semibold">
-                      {msg.role === "assistant"
-                        ? (bot?.name ?? "Bot")
-                        : msg.role === "schedule"
-                          ? "Scheduled Routine"
-                          : "You"}
-                    </span>
-                    <span>
-                      {msg.model ? `${msg.model} · ` : ""}
-                      {new Date(msg.createdAt).toLocaleTimeString()}
-                    </span>
+              {(data?.messages ?? []).map((msg) =>
+                msg.role === "assistant" ? (
+                  <div key={msg.id} className="flex flex-col gap-1.5">
+                    <div className="min-w-0 text-sm text-foreground">
+                      <ChatMarkdown text={msg.content} cwd={undefined} />
+                    </div>
+                    <div className="flex items-center gap-2 text-3xs text-muted-foreground">
+                      <span>{bot?.name ?? "Bot"}</span>
+                      {msg.model ? <span>· {msg.model}</span> : null}
+                      <span>· {new Date(msg.createdAt).toLocaleTimeString()}</span>
+                    </div>
                   </div>
-                  <div className="whitespace-pre-wrap break-words leading-relaxed">
-                    {msg.content}
+                ) : (
+                  <div key={msg.id} className="flex justify-end">
+                    <div
+                      className={`max-w-[82%] rounded-2xl px-4 py-2.5 text-sm leading-relaxed ${
+                        msg.role === "schedule"
+                          ? "border border-warning/30 bg-warning/10 text-foreground"
+                          : "bg-accent/70 text-foreground"
+                      }`}
+                    >
+                      {msg.role === "schedule" ? (
+                        <div className="mb-1 text-3xs font-semibold uppercase tracking-wider text-warning">
+                          Scheduled Routine
+                        </div>
+                      ) : null}
+                      <div className="whitespace-pre-wrap break-words">{msg.content}</div>
+                    </div>
                   </div>
-                </div>
-              ))}
+                ),
+              )}
 
               {working ? (
-                <div className="flex items-center gap-2 rounded-xl border border-warning/30 bg-warning/5 px-3.5 py-2.5 text-xs text-warning">
+                <div className="flex items-center gap-2 text-xs text-muted-foreground">
                   <span className="size-2 rounded-full bg-warning animate-pulse" />
                   <span>
-                    {bot?.name ?? "Bot"} is running autonomously on {data?.activeModel}...
+                    {bot?.name ?? "Bot"} is thinking on {data?.activeModel}...
                   </span>
                 </div>
               ) : null}
@@ -3209,8 +3449,8 @@ const NativeBotChatView = memo(function NativeBotChatView({
             </div>
           </div>
 
-          <div className="shrink-0 border-t border-border/60 bg-background/80 p-3">
-            <div className="mx-auto flex max-w-3xl items-end gap-2">
+          <div className="shrink-0 px-4 pb-4 pt-2">
+            <div className="mx-auto max-w-3xl rounded-2xl border border-border/80 bg-card p-2.5 shadow-xs focus-within:border-primary/50">
               <textarea
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
@@ -3221,18 +3461,23 @@ const NativeBotChatView = memo(function NativeBotChatView({
                   }
                 }}
                 rows={2}
-                placeholder={`Message ${bot?.name ?? "bot"} (runs 24/7 on free OpenCode model, not a T3 thread)...`}
-                className="min-h-[44px] flex-1 resize-none rounded-xl border border-border bg-card px-3 py-2 text-xs text-foreground outline-none focus:border-primary"
+                placeholder={`Ask ${bot?.name ?? "bot"} anything...`}
+                className="min-h-[42px] w-full resize-none bg-transparent px-2 py-1 text-sm text-foreground outline-none placeholder:text-muted-foreground"
               />
-              <button
-                type="button"
-                disabled={!input.trim() || sending || working}
-                onClick={() => void sendMessage()}
-                className="flex h-10 cursor-pointer items-center gap-1.5 rounded-xl bg-primary px-3.5 text-xs font-medium text-primary-foreground hover:opacity-90 disabled:opacity-50"
-              >
-                <Send className="size-3.5" />
-                Send
-              </button>
+              <div className="mt-1 flex items-center justify-between px-1">
+                <span className="text-3xs text-muted-foreground">
+                  {data?.activeModel ?? "opencode/deepseek-v4.1-flash-free"} · 24/7 VPS
+                </span>
+                <button
+                  type="button"
+                  disabled={!input.trim() || sending || working}
+                  onClick={() => void sendMessage()}
+                  className="flex size-7 cursor-pointer items-center justify-center rounded-full bg-foreground text-background transition-opacity hover:opacity-90 disabled:opacity-30"
+                  title="Send"
+                >
+                  <ArrowUp className="size-4" />
+                </button>
+              </div>
             </div>
           </div>
         </>

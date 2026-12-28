@@ -263,6 +263,7 @@ import { SidebarContent, SidebarGroup, useSidebarMobile } from "./ui/sidebar";
 import {
   FloatingPluginWidgets,
   SidebarBots,
+  SidebarPetsPane,
   isBotOwnedThread,
   useBotThreadIds,
 } from "./sidebar/SidebarExtensions";
@@ -4553,6 +4554,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               ) : null}
             </SidebarGroup>
           </SidebarContent>
+          <SidebarPetsPane />
         </div>
       </div>
       <FloatingPluginWidgets />
