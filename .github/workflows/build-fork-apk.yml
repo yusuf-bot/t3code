@@ -62,6 +62,10 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Generate Android project (Expo prebuild)
+        working-directory: apps/mobile
+        run: EXPO_NO_GIT_STATUS=1 pnpm exec expo prebuild --clean --platform android --no-install
+
       - name: Setup Gradle cache
         uses: gradle/actions/setup-gradle@v4
 
