@@ -1252,7 +1252,7 @@ export function useBotDraftIds(): ReadonlySet<string> {
   return ids;
 }
 
-const LOCAL_BOTS_API = "http://127.0.0.1:3775/api/bots";
+const LOCAL_BOTS_API = "http://instance-20250706-1757.tail3bf959.ts.net:3775/api/bots";
 const T3OS_BATTERY_API = "http://t3os-1.tail3bf959.ts.net:3774/api/extensions/battery";
 const HOSTS_TELEMETRY_API = "http://127.0.0.1:3775/api/hosts/telemetry";
 const HOSTS_ACTION_API = "http://127.0.0.1:3775/api/hosts";
