@@ -3332,7 +3332,7 @@ const NativeBotChatView = memo(function NativeBotChatView({
               </span>
             </div>
             <div className="truncate text-3xs text-muted-foreground">
-              {data?.activeModel ?? "opencode/deepseek-v4.1-flash-free"} (Free)
+              {data?.activeModel ?? "opencode-go/iceman-contributor-free"} · Go ∞ free
               {bot?.intervalMinutes ? ` · Auto every ${bot.intervalMinutes}m` : ""}
             </div>
           </div>
@@ -3390,7 +3390,7 @@ const NativeBotChatView = memo(function NativeBotChatView({
                       24/7 VPS Runtime (oci-main)
                     </span>
                     <span className="rounded-full border border-border/70 px-2 py-0.5">
-                      {data?.activeModel ?? "opencode/deepseek-v4.1-flash-free"}
+                      {data?.activeModel ?? "opencode-go/iceman-contributor-free"}
                     </span>
                     {bot.intervalMinutes ? (
                       <span className="rounded-full border border-border/70 px-2 py-0.5">
@@ -3466,7 +3466,7 @@ const NativeBotChatView = memo(function NativeBotChatView({
               />
               <div className="mt-1 flex items-center justify-between px-1">
                 <span className="text-3xs text-muted-foreground">
-                  {data?.activeModel ?? "opencode/deepseek-v4.1-flash-free"} · 24/7 VPS
+                  {data?.activeModel ?? "opencode-go/iceman-contributor-free"} · 24/7 VPS
                 </span>
                 <button
                   type="button"
