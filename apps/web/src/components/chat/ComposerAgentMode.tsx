@@ -26,7 +26,7 @@ export const AGENT_MODES: readonly AgentModeDef[] = [
     id: "orchestrator",
     label: "Orchestrator",
     badge: "Orch",
-    modelHint: "gemini-4-neon · thin lead",
+    modelHint: "Selected model · thin lead",
     description: "Plans concisely and delegates coding, research, review, and QA to subagents.",
     dotClass: "bg-purple-400",
     directive:
@@ -74,10 +74,10 @@ export const AGENT_MODES: readonly AgentModeDef[] = [
   },
 ];
 
-const STORAGE_KEY = "t3:active-agent-mode-v1";
+const STORAGE_KEY = "t3:active-agent-mode-v2";
 const CHANGE_EVENT = "t3:agent-mode-changed";
 
-let currentAgentId = "default";
+let currentAgentId = "orchestrator";
 try {
   const saved = window.localStorage.getItem(STORAGE_KEY);
   if (saved && AGENT_MODES.some((a) => a.id === saved)) {
@@ -88,7 +88,7 @@ try {
 }
 
 export function getActiveAgentMode(): AgentModeDef {
-  return AGENT_MODES.find((a) => a.id === currentAgentId) ?? AGENT_MODES[0]!;
+  return AGENT_MODES.find((a) => a.id === currentAgentId) ?? AGENT_MODES[1]!;
 }
 
 export function setActiveAgentMode(id: string): void {
