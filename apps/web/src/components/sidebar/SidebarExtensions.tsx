@@ -823,6 +823,30 @@ function readBotThreadIdSet(): ReadonlySet<string> {
   return ids;
 }
 
+function readBotDraftIdSet(): ReadonlySet<string> {
+  const data = readLocalExtensions();
+  const ids = new Set<string>();
+  for (const bot of data.bots) {
+    if (bot.draftId) ids.add(bot.draftId);
+  }
+  return ids;
+}
+
+/** Reactive set of draft IDs owned by bots, hidden from the sidebar draft block. */
+export function useBotDraftIds(): ReadonlySet<string> {
+  const [ids, setIds] = useState<ReadonlySet<string>>(() => readBotDraftIdSet());
+  useEffect(() => {
+    const sync = () => setIds(readBotDraftIdSet());
+    window.addEventListener(EXTENSIONS_CHANGED_EVENT, sync);
+    window.addEventListener("storage", sync);
+    return () => {
+      window.removeEventListener(EXTENSIONS_CHANGED_EVENT, sync);
+      window.removeEventListener("storage", sync);
+    };
+  }, []);
+  return ids;
+}
+
 const LOCAL_BOTS_API = "http://127.0.0.1:3775/api/bots";
 const T3OS_BATTERY_API = "http://t3os-1.tail3bf959.ts.net:3774/api/extensions/battery";
 

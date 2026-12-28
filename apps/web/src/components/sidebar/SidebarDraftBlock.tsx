@@ -1,3 +1,4 @@
+import { useBotDraftIds, useBotThreadIds } from "./SidebarExtensions";
 import { discardComposerDraft } from "../../lib/discardComposerDraft";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { ContextMenuSource } from "@t3tools/contracts/ipc";
@@ -326,12 +327,23 @@ export function useSidebarDrafts(
   const routeDraftComposer =
     frozenRoute.routeDraftId === routeDraftId ? frozenRoute.composer : null;
   const pendingOwners = usePendingKeyOwners();
+  const botDraftIds = useBotDraftIds();
+  const botThreadIds = useBotThreadIds();
   const draftIds = useComposerDraftStore(
     useShallow((store) => {
       const listed: [string, DraftSessionState][] = [];
       for (const [draftKey, session] of Object.entries(store.draftThreadsByThreadKey)) {
         if (session.promotedTo != null || excludedEnvironmentIds?.has(session.environmentId))
           continue;
+        const promptText = (store.draftsByThreadKey[draftKey]?.prompt ?? "").trim();
+        if (
+          botDraftIds.has(draftKey) ||
+          botThreadIds.has(session.threadId) ||
+          promptText.startsWith("You are acting as the bot ") ||
+          promptText.startsWith("[Bot:")
+        ) {
+          continue;
+        }
         if (
           scopedProjectKeys !== null &&
           !scopedProjectKeys.has(`${session.environmentId}:${session.projectId}`)
