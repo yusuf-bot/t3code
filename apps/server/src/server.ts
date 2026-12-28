@@ -46,6 +46,7 @@ import * as HostTimeZone from "./scheduling/HostTimeZone.ts";
 import * as ServerConfig from "./config.ts";
 import { withRootRequestSpans, withUntracedRequests } from "./http.ts";
 import * as ServerHttp from "./http.ts";
+import * as AgentsHttp from "./extensions/agents.ts";
 import * as BatteryHttp from "./extensions/battery.ts";
 import {
   exemptLongUploadsFromRequestTimeout,
@@ -1060,6 +1061,7 @@ const layerMakeRoutes = Layer.mergeAll(
     DeviceHubProxy.layer,
     ServerBrowserStream.routeLayer,
     PreviewTunnel.routeLayer,
+    AgentsHttp.layer,
     BatteryHttp.layer,
     ServerHttp.layerStaticAndDevRoute,
     Ws.layer,

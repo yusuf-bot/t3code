@@ -100,6 +100,11 @@ export function setActiveAgentMode(id: string): void {
     // Ignore storage errors.
   }
   window.dispatchEvent(new Event(CHANGE_EVENT));
+  void fetch("/api/extensions/agents/select", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ agentId: id }),
+  }).catch(() => {});
 }
 
 export function cycleActiveAgentMode(reverse = false): AgentModeDef {

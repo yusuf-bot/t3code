@@ -1,3 +1,4 @@
+import { getActiveAgentSystemPromptAppend } from "../../extensions/agents.ts";
 import {
   PROVIDER_SEND_TURN_MAX_FILE_BYTES,
   PROVIDER_SEND_TURN_MAX_IMAGE_BYTES,
@@ -116,9 +117,11 @@ export function antigravitySessionMeta(
   eagerMcpServers: ReadonlyArray<string> = [],
 ): EffectAcpSchema.NewSessionRequest["_meta"] | undefined {
   const version = parseAntigravityVersion(initializeResult.agentInfo?.version);
+  const agentAppend = getActiveAgentSystemPromptAppend();
+  const combinedSystemPrompt = [systemPromptAppend, agentAppend].filter(Boolean).join("\n\n");
   const antigravity = {
-    ...(systemPromptAppend !== undefined && antigravityAppendsSystemPrompt(initializeResult)
-      ? { systemPrompt: { append: systemPromptAppend } }
+    ...(combinedSystemPrompt.length > 0 && antigravityAppendsSystemPrompt(initializeResult)
+      ? { systemPrompt: { append: combinedSystemPrompt } }
       : {}),
     ...(eagerMcpServers.length > 0 &&
     version !== undefined &&
