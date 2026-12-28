@@ -2002,7 +2002,7 @@ function useExtensionsState() {
     void fetchState();
     const timer = window.setInterval(() => {
       void fetchState();
-    }, 5000);
+    }, 12000);
     const onUpdated = () => void fetchState();
     window.addEventListener("t3:extensions-updated", onUpdated);
     return () => {
@@ -2351,7 +2351,7 @@ export const SidebarPetsPane = memo(function SidebarPetsPane() {
           return { ...pet, x: nextX, dir: nextDir };
         }),
       );
-    }, 120);
+    }, 320);
     return () => window.clearInterval(id);
   }, [anyWorking, ballX, petEnabled]);
 
@@ -3576,11 +3576,9 @@ export const PluginsPage = memo(function PluginsPage() {
     };
     window.addEventListener("popstate", syncUrl);
     window.addEventListener("hashchange", syncUrl);
-    const id = window.setInterval(syncUrl, 250);
     return () => {
       window.removeEventListener("popstate", syncUrl);
       window.removeEventListener("hashchange", syncUrl);
-      window.clearInterval(id);
     };
   }, []);
   const handleBack = () => {

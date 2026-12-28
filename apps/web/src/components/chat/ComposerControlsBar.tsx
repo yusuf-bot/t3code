@@ -5,6 +5,7 @@ import { type AppModelOption } from "../../modelSelection";
 import { useGT, useMessages } from "gt-react";
 import { CircleAlertIcon } from "lucide-react";
 import { CompactComposerControlsMenu } from "./CompactComposerControlsMenu";
+import { ComposerAgentModeChip } from "./ComposerAgentMode";
 import { ComposerControl } from "./ComposerControl";
 import {
   ComposerFooterModeControls,
@@ -164,8 +165,13 @@ export function ComposerControlsBar(props: {
     onPromptEdit,
   });
   const effort = describeComposerEffort(traitsInput, props.effortDisplay, controlSize, m);
+  const agentModeBlock = {
+    id: "agent-mode",
+    content: <ComposerAgentModeChip />,
+  };
   const restingBlockDefs = showModeBlock
     ? [
+        agentModeBlock,
         {
           id: "mode",
           content: (
@@ -181,7 +187,7 @@ export function ComposerControlsBar(props: {
           ),
         },
       ]
-    : [];
+    : [agentModeBlock];
   // Its own element, so typing (which rebuilds the controls around it) leaves it cached.
   const composerModelPicker = (
     <ComposerModelPicker
