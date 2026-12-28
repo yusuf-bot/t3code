@@ -512,6 +512,426 @@ const ORCA_THEME_SOURCES: OrcaThemeSource[] = [
       "--muted-foreground": "#616161",
     },
   },
+  {
+    id: "catppuccin-mocha",
+    name: "Catppuccin Mocha",
+    mode: "dark",
+    tokens: {
+      "--background": "#1e1e2e",
+      "--editor-surface": "#1e1e2e",
+      "--card": "#242438",
+      "--popover": "#181825",
+      "--secondary": "#313244",
+      "--accent": "#313244",
+      "--border": "#45475a",
+      "--input": "#313244",
+      "--sidebar": "#181825",
+      "--sidebar-border": "#313244",
+      "--foreground": "#cdd6f4",
+      "--primary": "#cba6f7",
+      "--ring": "#cba6f7",
+      "--muted-foreground": "#a6adc8",
+    },
+  },
+  {
+    id: "catppuccin-latte",
+    name: "Catppuccin Latte",
+    mode: "light",
+    tokens: {
+      "--background": "#eff1f5",
+      "--editor-surface": "#eff1f5",
+      "--card": "#ffffff",
+      "--popover": "#e6e9ef",
+      "--secondary": "#dce0e8",
+      "--accent": "#dce0e8",
+      "--border": "#ccd0da",
+      "--input": "#ccd0da",
+      "--sidebar": "#e6e9ef",
+      "--sidebar-border": "#ccd0da",
+      "--foreground": "#4c4f69",
+      "--primary": "#8839ef",
+      "--ring": "#8839ef",
+      "--muted-foreground": "#6c6f85",
+    },
+  },
+  {
+    id: "dracula",
+    name: "Dracula",
+    mode: "dark",
+    tokens: {
+      "--background": "#282a36",
+      "--editor-surface": "#282a36",
+      "--card": "#2f3241",
+      "--popover": "#21222c",
+      "--secondary": "#44475a",
+      "--accent": "#44475a",
+      "--border": "#44475a",
+      "--input": "#44475a",
+      "--sidebar": "#21222c",
+      "--sidebar-border": "#383a59",
+      "--foreground": "#f8f8f2",
+      "--primary": "#bd93f9",
+      "--ring": "#bd93f9",
+      "--muted-foreground": "#9ea4c6",
+    },
+  },
+  {
+    id: "tokyo-night",
+    name: "Tokyo Night",
+    mode: "dark",
+    tokens: {
+      "--background": "#1a1b26",
+      "--editor-surface": "#1a1b26",
+      "--card": "#1f2335",
+      "--popover": "#16161e",
+      "--secondary": "#292e42",
+      "--accent": "#292e42",
+      "--border": "#292e42",
+      "--input": "#292e42",
+      "--sidebar": "#16161e",
+      "--sidebar-border": "#24283b",
+      "--foreground": "#c0caf5",
+      "--primary": "#7aa2f7",
+      "--ring": "#7aa2f7",
+      "--muted-foreground": "#8994b8",
+    },
+  },
+  {
+    id: "tokyo-night-storm",
+    name: "Tokyo Night Storm",
+    mode: "dark",
+    tokens: {
+      "--background": "#24283b",
+      "--editor-surface": "#24283b",
+      "--card": "#292e42",
+      "--popover": "#1f2335",
+      "--secondary": "#343a55",
+      "--accent": "#343a55",
+      "--border": "#3b4261",
+      "--input": "#343a55",
+      "--sidebar": "#1f2335",
+      "--sidebar-border": "#2f3549",
+      "--foreground": "#c0caf5",
+      "--primary": "#7dcfff",
+      "--ring": "#7dcfff",
+      "--muted-foreground": "#9aa5ce",
+    },
+  },
+  {
+    id: "nord",
+    name: "Nord",
+    mode: "dark",
+    tokens: {
+      "--background": "#2e3440",
+      "--editor-surface": "#2e3440",
+      "--card": "#3b4252",
+      "--popover": "#272c36",
+      "--secondary": "#434c5e",
+      "--accent": "#434c5e",
+      "--border": "#4c566a",
+      "--input": "#434c5e",
+      "--sidebar": "#272c36",
+      "--sidebar-border": "#3b4252",
+      "--foreground": "#eceff4",
+      "--primary": "#88c0d0",
+      "--ring": "#88c0d0",
+      "--muted-foreground": "#aeb8cc",
+    },
+  },
+  {
+    id: "gruvbox-dark",
+    name: "Gruvbox Dark",
+    mode: "dark",
+    tokens: {
+      "--background": "#282828",
+      "--editor-surface": "#282828",
+      "--card": "#32302f",
+      "--popover": "#1d2021",
+      "--secondary": "#3c3836",
+      "--accent": "#3c3836",
+      "--border": "#504945",
+      "--input": "#3c3836",
+      "--sidebar": "#1d2021",
+      "--sidebar-border": "#3c3836",
+      "--foreground": "#ebdbb2",
+      "--primary": "#fabd2f",
+      "--ring": "#fabd2f",
+      "--muted-foreground": "#bdae93",
+    },
+  },
+  {
+    id: "gruvbox-light",
+    name: "Gruvbox Light",
+    mode: "light",
+    tokens: {
+      "--background": "#fbf1c7",
+      "--editor-surface": "#fbf1c7",
+      "--card": "#f9f5d7",
+      "--popover": "#f2e5bc",
+      "--secondary": "#ebdbb2",
+      "--accent": "#ebdbb2",
+      "--border": "#d5c4a1",
+      "--input": "#d5c4a1",
+      "--sidebar": "#f2e5bc",
+      "--sidebar-border": "#d5c4a1",
+      "--foreground": "#3c3836",
+      "--primary": "#b57614",
+      "--ring": "#b57614",
+      "--muted-foreground": "#665c54",
+    },
+  },
+  {
+    id: "rose-pine",
+    name: "Rosé Pine",
+    mode: "dark",
+    tokens: {
+      "--background": "#191724",
+      "--editor-surface": "#191724",
+      "--card": "#1f1d2e",
+      "--popover": "#1f1d2e",
+      "--secondary": "#26233a",
+      "--accent": "#26233a",
+      "--border": "#403d52",
+      "--input": "#26233a",
+      "--sidebar": "#14121d",
+      "--sidebar-border": "#26233a",
+      "--foreground": "#e0def4",
+      "--primary": "#ebbcba",
+      "--ring": "#ebbcba",
+      "--muted-foreground": "#908caa",
+    },
+  },
+  {
+    id: "rose-pine-dawn",
+    name: "Rosé Pine Dawn",
+    mode: "light",
+    tokens: {
+      "--background": "#faf4ed",
+      "--editor-surface": "#faf4ed",
+      "--card": "#fffaf3",
+      "--popover": "#f2e9e1",
+      "--secondary": "#f2e9e1",
+      "--accent": "#f2e9e1",
+      "--border": "#dfdad9",
+      "--input": "#dfdad9",
+      "--sidebar": "#f2e9e1",
+      "--sidebar-border": "#dfdad9",
+      "--foreground": "#575279",
+      "--primary": "#d7827e",
+      "--ring": "#d7827e",
+      "--muted-foreground": "#797593",
+    },
+  },
+  {
+    id: "one-dark-pro",
+    name: "One Dark Pro",
+    mode: "dark",
+    tokens: {
+      "--background": "#282c34",
+      "--editor-surface": "#282c34",
+      "--card": "#2c313c",
+      "--popover": "#21252b",
+      "--secondary": "#353b45",
+      "--accent": "#353b45",
+      "--border": "#3e4451",
+      "--input": "#353b45",
+      "--sidebar": "#21252b",
+      "--sidebar-border": "#323842",
+      "--foreground": "#abb2bf",
+      "--primary": "#61afef",
+      "--ring": "#61afef",
+      "--muted-foreground": "#848b98",
+    },
+  },
+  {
+    id: "solarized-dark",
+    name: "Solarized Dark",
+    mode: "dark",
+    tokens: {
+      "--background": "#002b36",
+      "--editor-surface": "#002b36",
+      "--card": "#073642",
+      "--popover": "#073642",
+      "--secondary": "#0a4150",
+      "--accent": "#0a4150",
+      "--border": "#1b4f5c",
+      "--input": "#073642",
+      "--sidebar": "#00212b",
+      "--sidebar-border": "#073642",
+      "--foreground": "#eee8d5",
+      "--primary": "#268bd2",
+      "--ring": "#268bd2",
+      "--muted-foreground": "#93a1a1",
+    },
+  },
+  {
+    id: "solarized-light",
+    name: "Solarized Light",
+    mode: "light",
+    tokens: {
+      "--background": "#fdf6e3",
+      "--editor-surface": "#fdf6e3",
+      "--card": "#fffcf2",
+      "--popover": "#eee8d5",
+      "--secondary": "#eee8d5",
+      "--accent": "#eee8d5",
+      "--border": "#d9d2be",
+      "--input": "#d9d2be",
+      "--sidebar": "#eee8d5",
+      "--sidebar-border": "#d9d2be",
+      "--foreground": "#073642",
+      "--primary": "#268bd2",
+      "--ring": "#268bd2",
+      "--muted-foreground": "#586e75",
+    },
+  },
+  {
+    id: "kanagawa",
+    name: "Kanagawa",
+    mode: "dark",
+    tokens: {
+      "--background": "#1f1f28",
+      "--editor-surface": "#1f1f28",
+      "--card": "#2a2a37",
+      "--popover": "#16161d",
+      "--secondary": "#363646",
+      "--accent": "#363646",
+      "--border": "#363646",
+      "--input": "#2a2a37",
+      "--sidebar": "#16161d",
+      "--sidebar-border": "#2a2a37",
+      "--foreground": "#dcd7ba",
+      "--primary": "#7e9cd8",
+      "--ring": "#7e9cd8",
+      "--muted-foreground": "#a6a69c",
+    },
+  },
+  {
+    id: "everforest-dark",
+    name: "Everforest Dark",
+    mode: "dark",
+    tokens: {
+      "--background": "#2d353b",
+      "--editor-surface": "#2d353b",
+      "--card": "#343f44",
+      "--popover": "#272e33",
+      "--secondary": "#3d484d",
+      "--accent": "#3d484d",
+      "--border": "#475258",
+      "--input": "#3d484d",
+      "--sidebar": "#272e33",
+      "--sidebar-border": "#374145",
+      "--foreground": "#d3c6aa",
+      "--primary": "#a7c080",
+      "--ring": "#a7c080",
+      "--muted-foreground": "#9da9a0",
+    },
+  },
+  {
+    id: "ayu-mirage",
+    name: "Ayu Mirage",
+    mode: "dark",
+    tokens: {
+      "--background": "#1f2430",
+      "--editor-surface": "#1f2430",
+      "--card": "#242b38",
+      "--popover": "#191e2a",
+      "--secondary": "#2c3445",
+      "--accent": "#2c3445",
+      "--border": "#333c4e",
+      "--input": "#2c3445",
+      "--sidebar": "#191e2a",
+      "--sidebar-border": "#283040",
+      "--foreground": "#cbccc6",
+      "--primary": "#ffcc66",
+      "--ring": "#ffcc66",
+      "--muted-foreground": "#8a9199",
+    },
+  },
+  {
+    id: "synthwave-84",
+    name: "SynthWave '84",
+    mode: "dark",
+    tokens: {
+      "--background": "#262335",
+      "--editor-surface": "#262335",
+      "--card": "#2d2842",
+      "--popover": "#1e1a2b",
+      "--secondary": "#383254",
+      "--accent": "#383254",
+      "--border": "#49416e",
+      "--input": "#383254",
+      "--sidebar": "#1d1a2b",
+      "--sidebar-border": "#34294f",
+      "--foreground": "#ffffff",
+      "--primary": "#ff7edb",
+      "--ring": "#ff7edb",
+      "--muted-foreground": "#b6b1d6",
+    },
+  },
+  {
+    id: "monokai-pro",
+    name: "Monokai Pro",
+    mode: "dark",
+    tokens: {
+      "--background": "#2d2a2e",
+      "--editor-surface": "#2d2a2e",
+      "--card": "#353236",
+      "--popover": "#221f22",
+      "--secondary": "#403e41",
+      "--accent": "#403e41",
+      "--border": "#49474a",
+      "--input": "#403e41",
+      "--sidebar": "#221f22",
+      "--sidebar-border": "#383539",
+      "--foreground": "#fcfcfa",
+      "--primary": "#ffd866",
+      "--ring": "#ffd866",
+      "--muted-foreground": "#939293",
+    },
+  },
+  {
+    id: "oled-pitch-black",
+    name: "OLED Pitch Black",
+    mode: "dark",
+    tokens: {
+      "--background": "#000000",
+      "--editor-surface": "#000000",
+      "--card": "#0a0a0c",
+      "--popover": "#09090b",
+      "--secondary": "#141417",
+      "--accent": "#18181b",
+      "--border": "#222226",
+      "--input": "#141417",
+      "--sidebar": "#000000",
+      "--sidebar-border": "#1c1c20",
+      "--foreground": "#fafafa",
+      "--primary": "#ffffff",
+      "--ring": "#a1a1aa",
+      "--muted-foreground": "#8e8e93",
+    },
+  },
+  {
+    id: "linear-dark",
+    name: "Linear Dark",
+    mode: "dark",
+    tokens: {
+      "--background": "#0b0c0f",
+      "--editor-surface": "#0b0c0f",
+      "--card": "#121318",
+      "--popover": "#121318",
+      "--secondary": "#1a1c23",
+      "--accent": "#1f222b",
+      "--border": "#23262f",
+      "--input": "#1a1c23",
+      "--sidebar": "#0e0f13",
+      "--sidebar-border": "#1e2028",
+      "--foreground": "#f7f8f8",
+      "--primary": "#5e6ad2",
+      "--ring": "#5e6ad2",
+      "--muted-foreground": "#8a8f98",
+    },
+  },
 ];
 
 function buildOrcaThemeColors(mode: "light" | "dark", tokens: Record<string, string>) {
@@ -785,7 +1205,7 @@ function readLocalExtensions(): LocalExtensionsData {
         activeTheme: typeof parsed.activeTheme === "string" ? parsed.activeTheme : "default",
         disabledPlugins: Array.isArray(parsed.disabledPlugins)
           ? parsed.disabledPlugins.filter((item): item is string => typeof item === "string")
-          : [],
+          : [...DEFAULT_DISABLED_BUILTIN_PLUGINS],
         seededBuiltinBots: Array.isArray(parsed.seededBuiltinBots)
           ? parsed.seededBuiltinBots.filter((item): item is string => typeof item === "string")
           : [],
@@ -798,7 +1218,7 @@ function readLocalExtensions(): LocalExtensionsData {
     bots: [],
     plugins: [],
     activeTheme: "default",
-    disabledPlugins: [],
+    disabledPlugins: [...DEFAULT_DISABLED_BUILTIN_PLUGINS],
     seededBuiltinBots: [],
   });
 }
@@ -849,6 +1269,150 @@ export function useBotDraftIds(): ReadonlySet<string> {
 
 const LOCAL_BOTS_API = "http://127.0.0.1:3775/api/bots";
 const T3OS_BATTERY_API = "http://t3os-1.tail3bf959.ts.net:3774/api/extensions/battery";
+const T3OS_SYSINFO_API = "http://t3os-1.tail3bf959.ts.net:3774/api/extensions/sysinfo";
+
+const DEFAULT_DISABLED_BUILTIN_PLUGINS = [
+  "t3os-sysinfo",
+  "orca-pet",
+  "focus-pomodoro",
+  "world-clock",
+  "quick-scroll",
+  "css-zen-mode",
+  "css-compact-density",
+  "css-wide-chat",
+  "css-code-polish",
+  "css-crt-glow",
+  "css-hide-scrollbars",
+];
+
+const BUILTIN_CSS_PLUGINS: Record<string, string> = {
+  "css-zen-mode": `
+    [data-slot="sidebar-wrapper"] [data-slot="sidebar"] { opacity: 0.72; transition: opacity 150ms ease; }
+    [data-slot="sidebar-wrapper"] [data-slot="sidebar"]:hover { opacity: 1; }
+  `,
+  "css-compact-density": `
+    [data-slot="sidebar"] button { padding-top: 3px !important; padding-bottom: 3px !important; }
+    .prose p { margin-top: 0.45em !important; margin-bottom: 0.45em !important; }
+  `,
+  "css-wide-chat": `
+    main .max-w-3xl, main .max-w-4xl, main [class*="max-w-["] { max-width: 100% !important; }
+  `,
+  "css-code-polish": `
+    pre { border-left: 3px solid var(--primary) !important; font-variant-ligatures: contextual; }
+  `,
+  "css-crt-glow": `
+    body { text-shadow: 0 0 1px color-mix(in srgb, var(--primary) 30%, transparent); }
+    body::after {
+      content: "";
+      pointer-events: none;
+      position: fixed;
+      inset: 0;
+      z-index: 9998;
+      background: repeating-linear-gradient(
+        0deg,
+        rgba(0, 0, 0, 0.04) 0px,
+        rgba(0, 0, 0, 0.04) 1px,
+        transparent 1px,
+        transparent 3px
+      );
+    }
+  `,
+  "css-hide-scrollbars": `
+    * { scrollbar-width: none !important; }
+    *::-webkit-scrollbar { display: none !important; }
+  `,
+};
+
+const sessionStartedAt = Date.now();
+const petState = { mood: "Happy", energy: 88, icon: "🐋" };
+const pomoState = {
+  running: false,
+  remainingSec: 25 * 60,
+  mode: "Focus" as "Focus" | "Break",
+  lastTick: Date.now(),
+};
+
+function tickPomo() {
+  if (!pomoState.running) return;
+  const now = Date.now();
+  const delta = Math.floor((now - pomoState.lastTick) / 1000);
+  if (delta > 0) {
+    pomoState.remainingSec = Math.max(0, pomoState.remainingSec - delta);
+    pomoState.lastTick = now;
+    if (pomoState.remainingSec === 0) pomoState.running = false;
+  }
+}
+
+function formatClock(sec: number): string {
+  const m = Math.floor(sec / 60);
+  const s = sec % 60;
+  return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+}
+
+function applyBuiltinPluginCss(plugins: readonly ExtensionPlugin[]) {
+  if (typeof document === "undefined") return;
+  let el = document.getElementById("t3-builtin-plugins-css") as HTMLStyleElement | null;
+  if (!el) {
+    el = document.createElement("style");
+    el.id = "t3-builtin-plugins-css";
+    document.head.appendChild(el);
+  }
+  const chunks: string[] = [];
+  for (const p of plugins) {
+    if (p.enabled && BUILTIN_CSS_PLUGINS[p.id]) {
+      chunks.push(BUILTIN_CSS_PLUGINS[p.id]!);
+    }
+  }
+  el.textContent = chunks.join("\n");
+}
+
+function handleBuiltinWidgetAction(pluginId: string, actionId: string): boolean {
+  if (pluginId === "orca-pet") {
+    if (actionId === "pet") {
+      petState.mood = "Excited ✨";
+      petState.energy = Math.min(100, petState.energy + 8);
+    } else if (actionId === "feed") {
+      petState.mood = "Full 🐟";
+      petState.energy = Math.min(100, petState.energy + 18);
+    } else if (actionId === "nap") {
+      petState.mood = "Sleeping 💤";
+      petState.energy = Math.min(100, petState.energy + 25);
+    }
+    return true;
+  }
+  if (pluginId === "focus-pomodoro") {
+    tickPomo();
+    if (actionId === "toggle") {
+      pomoState.running = !pomoState.running;
+      pomoState.lastTick = Date.now();
+    } else if (actionId === "break") {
+      pomoState.mode = "Break";
+      pomoState.remainingSec = 5 * 60;
+      pomoState.running = true;
+      pomoState.lastTick = Date.now();
+    } else if (actionId === "reset") {
+      pomoState.mode = "Focus";
+      pomoState.remainingSec = 25 * 60;
+      pomoState.running = false;
+      pomoState.lastTick = Date.now();
+    }
+    return true;
+  }
+  if (pluginId === "quick-scroll") {
+    const scroller =
+      document.querySelector('[data-slot="chat-scroll-container"]') ??
+      document.querySelector("main [class*='overflow-y-auto']") ??
+      document.scrollingElement;
+    if (scroller) {
+      scroller.scrollTo({
+        top: actionId === "top" ? 0 : scroller.scrollHeight,
+        behavior: "smooth",
+      });
+    }
+    return true;
+  }
+  return false;
+}
 
 /** True if a thread belongs to a bot and should be hidden from normal project lists. */
 export function isBotOwnedThread(
@@ -918,16 +1482,25 @@ function bindBotThread(
 function buildLocalState(
   data: LocalExtensionsData,
   batterySnapshot?: PluginWidgetSnapshot | null,
+  sysinfoSnapshot?: PluginWidgetSnapshot | null,
 ): ExtensionsState {
-  const disabledPlugins = data.disabledPlugins ?? [];
-  const plugins = [...data.plugins];
-  if (batterySnapshot) {
-    // Built-in widget backed by the fork's local /api/extensions/battery endpoint.
-    plugins.unshift({
+  const disabledPlugins = new Set(data.disabledPlugins ?? DEFAULT_DISABLED_BUILTIN_PLUGINS);
+  const isEnabled = (id: string, defaultOn = false) =>
+    defaultOn ? !disabledPlugins.has(id) : !disabledPlugins.has(id);
+
+  tickPomo();
+  const now = new Date();
+  const localTime = now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  const utcTime = now.toISOString().slice(11, 16) + " UTC";
+  const elapsedMin = Math.floor((Date.now() - sessionStartedAt) / 60000);
+
+  const builtins: ExtensionPlugin[] = [
+    {
       id: "t3os-battery",
       name: "t3os-1 Battery",
-      version: "1.0.0",
-      description: "Live battery percentage, charging status, and screen toggle for t3os-1.",
+      version: "1.1.0",
+      description:
+        "Live battery percentage, charging status, and screen toggle for t3os-1 over Tailscale.",
       icon: "battery",
       type: "widget",
       category: "machines",
@@ -935,12 +1508,247 @@ function buildLocalState(
       contentOnly: false,
       sidebar: true,
       fingerprint: "builtin",
-      enabled: !disabledPlugins.includes("t3os-battery"),
+      enabled: isEnabled("t3os-battery", true),
       needsApproval: false,
-      snapshot: batterySnapshot,
+      snapshot: batterySnapshot ?? {
+        label: "t3os-1 Battery",
+        value: "--%",
+        detail: "Connecting...",
+        tone: "neutral",
+        actions: [{ id: "toggle-screen", label: "Toggle Screen" }],
+      },
       error: null,
-    });
-  }
+    },
+    {
+      id: "t3os-sysinfo",
+      name: "t3os-1 System Monitor",
+      version: "1.0.0",
+      description: "Live RAM usage, CPU load average, and uptime floating widget for t3os-1.",
+      icon: "machines",
+      type: "widget",
+      category: "machines",
+      permissions: ["read:os"],
+      contentOnly: false,
+      sidebar: true,
+      fingerprint: "builtin",
+      enabled: isEnabled("t3os-sysinfo"),
+      needsApproval: false,
+      snapshot: sysinfoSnapshot ?? {
+        label: "t3os-1 System",
+        value: "Connecting...",
+        detail: "t3os-1:3774",
+        tone: "neutral",
+      },
+      error: null,
+    },
+    {
+      id: "orca-pet",
+      name: "Orca Pet Companion",
+      version: "1.0.0",
+      description:
+        "Interactive desktop Orca companion floating on top of T3 Code: pet, feed, or let it nap.",
+      icon: "games",
+      type: "widget",
+      category: "games",
+      permissions: [],
+      contentOnly: false,
+      sidebar: true,
+      fingerprint: "builtin",
+      enabled: isEnabled("orca-pet"),
+      needsApproval: false,
+      snapshot: {
+        label: `${petState.icon} Orca Pet`,
+        value: `${petState.energy}%`,
+        detail: `Mood: ${petState.mood}`,
+        tone: petState.energy >= 60 ? "ok" : "warning",
+        actions: [
+          { id: "pet", label: "Pet" },
+          { id: "feed", label: "Feed" },
+          { id: "nap", label: "Nap" },
+        ],
+      },
+      error: null,
+    },
+    {
+      id: "focus-pomodoro",
+      name: "Focus Pomodoro Timer",
+      version: "1.0.0",
+      description: "Draggable 25/5 Pomodoro countdown timer right above your workspace.",
+      icon: "commands",
+      type: "widget",
+      category: "commands",
+      permissions: [],
+      contentOnly: false,
+      sidebar: true,
+      fingerprint: "builtin",
+      enabled: isEnabled("focus-pomodoro"),
+      needsApproval: false,
+      snapshot: {
+        label: `Pomodoro (${pomoState.mode})`,
+        value: formatClock(pomoState.remainingSec),
+        detail: pomoState.running ? "Running" : "Paused",
+        tone: pomoState.running ? "ok" : "neutral",
+        actions: [
+          { id: "toggle", label: pomoState.running ? "Pause" : "Start" },
+          { id: "break", label: "5m Break" },
+          { id: "reset", label: "Reset" },
+        ],
+      },
+      error: null,
+    },
+    {
+      id: "world-clock",
+      name: "World Clock & Session",
+      version: "1.0.0",
+      description: "Compact floating local time, UTC clock, and current session timer.",
+      icon: "commands",
+      type: "widget",
+      category: "commands",
+      permissions: [],
+      contentOnly: false,
+      sidebar: true,
+      fingerprint: "builtin",
+      enabled: isEnabled("world-clock"),
+      needsApproval: false,
+      snapshot: {
+        label: "Clock",
+        value: localTime,
+        detail: `${utcTime} · Session ${elapsedMin}m`,
+        tone: "neutral",
+      },
+      error: null,
+    },
+    {
+      id: "quick-scroll",
+      name: "Quick Thread Jump",
+      version: "1.0.0",
+      description: "Floating Top / Bottom quick-scroll controls for long agent conversations.",
+      icon: "commands",
+      type: "widget",
+      category: "commands",
+      permissions: [],
+      contentOnly: false,
+      sidebar: true,
+      fingerprint: "builtin",
+      enabled: isEnabled("quick-scroll"),
+      needsApproval: false,
+      snapshot: {
+        label: "Quick Scroll",
+        value: "Thread",
+        detail: "Jump to top or bottom",
+        tone: "neutral",
+        actions: [
+          { id: "top", label: "Top" },
+          { id: "bottom", label: "Bottom" },
+        ],
+      },
+      error: null,
+    },
+    {
+      id: "css-zen-mode",
+      name: "Zen Focus Mode",
+      version: "1.0.0",
+      description: "Dims the sidebar until hovered for distraction-free coding and reading.",
+      icon: "themes",
+      type: "components",
+      category: "themes",
+      permissions: [],
+      contentOnly: true,
+      sidebar: false,
+      fingerprint: "builtin",
+      enabled: isEnabled("css-zen-mode"),
+      needsApproval: false,
+      snapshot: null,
+      error: null,
+    },
+    {
+      id: "css-compact-density",
+      name: "Compact Density",
+      version: "1.0.0",
+      description: "Tightens sidebar rows and message paragraph spacing for high density.",
+      icon: "themes",
+      type: "components",
+      category: "themes",
+      permissions: [],
+      contentOnly: true,
+      sidebar: false,
+      fingerprint: "builtin",
+      enabled: isEnabled("css-compact-density"),
+      needsApproval: false,
+      snapshot: null,
+      error: null,
+    },
+    {
+      id: "css-wide-chat",
+      name: "Wide Chat Canvas",
+      version: "1.0.0",
+      description: "Expands chat messages, tables, and code blocks to use full panel width.",
+      icon: "editors",
+      type: "editor",
+      category: "editors",
+      permissions: [],
+      contentOnly: true,
+      sidebar: false,
+      fingerprint: "builtin",
+      enabled: isEnabled("css-wide-chat"),
+      needsApproval: false,
+      snapshot: null,
+      error: null,
+    },
+    {
+      id: "css-code-polish",
+      name: "Code Block Polish",
+      version: "1.0.0",
+      description: "Adds accent left borders and contextual ligatures to fenced code blocks.",
+      icon: "editors",
+      type: "syntax",
+      category: "languages",
+      permissions: [],
+      contentOnly: true,
+      sidebar: false,
+      fingerprint: "builtin",
+      enabled: isEnabled("css-code-polish"),
+      needsApproval: false,
+      snapshot: null,
+      error: null,
+    },
+    {
+      id: "css-crt-glow",
+      name: "Retro CRT Scanlines",
+      version: "1.0.0",
+      description: "Subtle retro terminal scanlines and phosphor glow overlay.",
+      icon: "games",
+      type: "components",
+      category: "games",
+      permissions: [],
+      contentOnly: true,
+      sidebar: false,
+      fingerprint: "builtin",
+      enabled: isEnabled("css-crt-glow"),
+      needsApproval: false,
+      snapshot: null,
+      error: null,
+    },
+    {
+      id: "css-hide-scrollbars",
+      name: "Hide Scrollbars",
+      version: "1.0.0",
+      description: "Hides native scrollbars across all panels for a minimal look.",
+      icon: "themes",
+      type: "components",
+      category: "themes",
+      permissions: [],
+      contentOnly: true,
+      sidebar: false,
+      fingerprint: "builtin",
+      enabled: isEnabled("css-hide-scrollbars"),
+      needsApproval: false,
+      snapshot: null,
+      error: null,
+    },
+  ];
+
+  const plugins = [...builtins, ...data.plugins];
   return {
     pluginsDir: "~/.t3/plugins",
     botsDir: "~/.t3/bots",
@@ -1216,6 +2024,18 @@ async function runBatteryAction(actionId: string): Promise<void> {
   }
 }
 
+async function fetchSysinfoSnapshot(): Promise<PluginWidgetSnapshot | null> {
+  try {
+    const res = await fetch(T3OS_SYSINFO_API);
+    if (!res.ok) return null;
+    const contentType = res.headers.get("content-type") ?? "";
+    if (!contentType.includes("application/json")) return null;
+    return (await res.json()) as PluginWidgetSnapshot;
+  } catch {
+    return null;
+  }
+}
+
 async function fetchBotsFromDaemon(): Promise<ExtensionBot[] | null> {
   try {
     const res = await fetch(LOCAL_BOTS_API);
@@ -1234,11 +2054,14 @@ let serverExtensionsAvailable: boolean | null = null;
 let lastAppliedThemeId: string | null = null;
 
 function useExtensionsState() {
-  const [state, setState] = useState<ExtensionsState | null>(null);
+  const [state, setState] = useState<ExtensionsState | null>(() =>
+    buildLocalState(readLocalExtensions(), null, null),
+  );
   const [busyId, setBusyId] = useState<string | null>(null);
 
   const publish = useCallback((next: ExtensionsState) => {
     setState(next);
+    applyBuiltinPluginCss(next.plugins);
     if (next.activeTheme === lastAppliedThemeId) return;
     lastAppliedThemeId = next.activeTheme;
     applyThemePreset(next.themePresets.find((t) => t.id === next.activeTheme));
@@ -1246,15 +2069,16 @@ function useExtensionsState() {
 
   const publishLocal = useCallback(
     async (data: LocalExtensionsData) => {
-      const [battery, daemonBots] = await Promise.all([
+      const [battery, sysinfo, daemonBots] = await Promise.all([
         fetchBatterySnapshot(),
+        fetchSysinfoSnapshot(),
         fetchBotsFromDaemon(),
       ]);
       const merged: LocalExtensionsData = daemonBots ? { ...data, bots: daemonBots } : data;
       if (daemonBots) {
         writeLocalExtensions(merged);
       }
-      publish(buildLocalState(merged, battery));
+      publish(buildLocalState(merged, battery, sysinfo));
     },
     [publish],
   );
@@ -1315,9 +2139,17 @@ function useExtensionsState() {
           }
         }
         // Bundled server has no full extensions API: keep the custom UI functional in local-only mode.
-        if (url === "/api/extensions/battery/action") {
+        if (
+          url === "/api/extensions/battery/action" ||
+          url === "/api/extensions/plugins/t3os-battery/action"
+        ) {
           const actionId = (body as { actionId?: unknown } | undefined)?.actionId;
           if (typeof actionId === "string") await runBatteryAction(actionId);
+          await publishLocal(readLocalExtensions());
+        } else if (url.startsWith("/api/extensions/plugins/") && url.endsWith("/action")) {
+          const pluginId = url.slice("/api/extensions/plugins/".length, -"/action".length);
+          const actionId = (body as { actionId?: unknown } | undefined)?.actionId;
+          if (typeof actionId === "string") handleBuiltinWidgetAction(pluginId, actionId);
           await publishLocal(readLocalExtensions());
         } else if (url.startsWith("/api/extensions/bots")) {
           const suffix = url.slice("/api/extensions/bots".length);
@@ -2128,7 +2960,17 @@ export const SidebarBots = memo(function SidebarBots() {
  */
 export const PluginsPage = memo(function PluginsPage() {
   const { state, busyId, fetchState, mutate } = useExtensionsState();
-  const [section, setSection] = useState<"plugins" | "templates" | "themes">("plugins");
+  const [section, setSection] = useState<"plugins" | "templates" | "themes">(() => {
+    try {
+      const hashQuery = window.location.hash.split("?")[1] ?? "";
+      const params = new URLSearchParams(window.location.search || hashQuery);
+      const tab = params.get("tab");
+      if (tab === "themes" || tab === "templates") return tab;
+    } catch {
+      // Ignore URL parse errors.
+    }
+    return "plugins";
+  });
   const [pluginCat, setPluginCat] = useState("all");
   const [pluginSearch, setPluginSearch] = useState("");
   const [newPluginName, setNewPluginName] = useState("");
@@ -2198,7 +3040,11 @@ export const PluginsPage = memo(function PluginsPage() {
               [
                 { id: "plugins", label: `Installed (${state?.plugins.length ?? 0})`, icon: Puzzle },
                 { id: "templates", label: "Templates (10)", icon: Plus },
-                { id: "themes", label: "Themes", icon: Palette },
+                {
+                  id: "themes",
+                  label: `Themes (${state?.themePresets.length ?? 0})`,
+                  icon: Palette,
+                },
               ] as const
             ).map((item) => (
               <button

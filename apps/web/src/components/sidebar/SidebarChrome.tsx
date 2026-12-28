@@ -6,6 +6,7 @@ import {
   SettingsIcon,
   GiftIcon,
   MessageSquareIcon,
+  PaletteIcon,
   PuzzleIcon,
 } from "lucide-react";
 import type { ReactNode } from "react";
@@ -508,6 +509,18 @@ export const SidebarLeftRail = memo(function SidebarLeftRail() {
           }}
         >
           <PuzzleIcon />
+        </button>
+
+        <button
+          type="button"
+          className={railBtn(false)}
+          title={gt`Themes`}
+          onClick={() => {
+            closeMobileSidebar();
+            void navigate({ to: "/plugins", search: { tab: "themes" } as never });
+          }}
+        >
+          <PaletteIcon />
         </button>
 
         <button
