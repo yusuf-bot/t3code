@@ -15,10 +15,12 @@ import {
   Palette,
   PanelRight,
   Pencil,
+  Play,
   Plug,
   Plus,
   Puzzle,
   RefreshCw,
+  Send,
   Server,
   Shapes,
   ShieldAlert,
@@ -32,7 +34,6 @@ import { memo, useCallback, useEffect, useRef, useState, type ComponentType } fr
 import { createPortal } from "react-dom";
 
 import { useAtomValue } from "@effect/atom-react";
-import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { isThreadWorking } from "@t3tools/client-runtime/state/thread-inbox";
 import { useNavigate } from "@tanstack/react-router";
 import {
@@ -43,12 +44,7 @@ import {
   type ThemeDefinition,
 } from "@t3tools/shared/themePalettes";
 import { resolvePrimaryEnvironmentHttpUrl } from "../../environments/primary";
-import { useHandleNewThread } from "../../hooks/useHandleNewThread";
-import { useComposerDraftStore } from "../../composerDraftStore";
-import { resolveThreadActionProjectRef } from "../../lib/chatThreadActions";
 import { environmentThreadShells } from "../../state/threads";
-import { buildThreadRouteParams } from "../../threadRoutes";
-import type { DraftId } from "../../composerDraftStore";
 import { setAppearanceMode, setTheme } from "../../hooks/useTheme";
 import { getThemeDefinition, installCustomTheme, updateCustomTheme } from "../../themePalette";
 import { SidebarInset } from "../ui/sidebar";
@@ -92,7 +88,11 @@ interface ExtensionBot {
   agent: string;
   avatar: string;
   enabled: boolean;
-  status?: "idle" | "working" | "responded";
+  status?: "idle" | "working" | "responded" | "error";
+  model?: string;
+  activeModel?: string;
+  intervalMinutes?: number;
+  lastRunAt?: string | null;
   schedule: string;
   plugins: string[];
   connectors: string[];
@@ -1178,21 +1178,6 @@ function seedBuiltinBots(data: LocalExtensionsData): LocalExtensionsData {
   return next;
 }
 
-function buildBotPrompt(bot: ExtensionBot): string {
-  const lines: string[] = [`You are acting as the bot **${bot.name}**.`];
-  if (bot.description) lines.push(`Summary: ${bot.description}`);
-  if (bot.watches) lines.push(`Watches: ${bot.watches}`);
-  if (bot.does) lines.push(`Does: ${bot.does}`);
-  if (bot.reports) lines.push(`Reports: ${bot.reports}`);
-  if (bot.skills.length > 0) lines.push(`Skills: ${bot.skills.join(", ")}`);
-  if (bot.connectors.length > 0) lines.push(`Connectors: ${bot.connectors.join(", ")}`);
-  if (bot.soul) {
-    lines.push("", "Instructions:", bot.soul.trim());
-  }
-  lines.push("", "---", "User request:", "");
-  return lines.join("\n");
-}
-
 function readLocalExtensions(): LocalExtensionsData {
   try {
     const parsed = JSON.parse(
@@ -1422,23 +1407,6 @@ export function isBotOwnedThread(
   return title.startsWith("You are acting as the bot ") || title.startsWith("[Bot:");
 }
 
-function findThreadForBot<T extends { id: string; title?: string | null }>(
-  bot: ExtensionBot,
-  threadById: ReadonlyMap<string, T>,
-  threadShells: readonly T[],
-): T | undefined {
-  if (bot.threadId) {
-    const direct = threadById.get(bot.threadId);
-    if (direct) return direct;
-  }
-  const needle1 = `You are acting as the bot **${bot.name}**`;
-  const needle2 = `[Bot: ${bot.name}]`;
-  return threadShells.find((t) => {
-    const title = (t.title ?? "").trim();
-    return title.startsWith(needle1) || title.startsWith(needle2);
-  });
-}
-
 /** Reactive set of thread IDs owned by bots, hidden from the normal project list. */
 export function useBotThreadIds(): ReadonlySet<string> {
   const [ids, setIds] = useState<ReadonlySet<string>>(() => readBotThreadIdSet());
@@ -1452,29 +1420,6 @@ export function useBotThreadIds(): ReadonlySet<string> {
     };
   }, []);
   return ids;
-}
-
-function bindBotThread(
-  botId: string,
-  binding: { threadId: string; draftId?: string; environmentId: string },
-): void {
-  const data = readLocalExtensions();
-  data.bots = data.bots.map((bot) =>
-    bot.id === botId
-      ? {
-          ...bot,
-          threadId: binding.threadId,
-          ...(binding.draftId ? { draftId: binding.draftId } : {}),
-          environmentId: binding.environmentId,
-        }
-      : bot,
-  );
-  writeLocalExtensions(data);
-  void fetch(`${LOCAL_BOTS_API}/${encodeURIComponent(botId)}/bind`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(binding),
-  }).catch(() => {});
 }
 
 function buildLocalState(
@@ -1779,7 +1724,7 @@ function applyLocalMutation(url: string, body?: unknown): LocalExtensionsData {
     const id = `bot-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
     data.bots = [...data.bots, botFromPayload(id, payload)];
   } else if (path.startsWith("/bots/")) {
-    const [, id, action] = path.split("/");
+    const [, , id, action] = path.split("/");
     if (id) {
       if (action === "update") {
         data.bots = data.bots.map((bot) =>
@@ -1823,7 +1768,7 @@ function applyLocalMutation(url: string, body?: unknown): LocalExtensionsData {
     };
     data.plugins = [...data.plugins, plugin];
   } else if (path.startsWith("/plugins/")) {
-    const [, id, action] = path.split("/");
+    const [, , id, action] = path.split("/");
     if (id && (action === "enable" || action === "disable")) {
       const disabled = new Set(data.disabledPlugins ?? []);
       if (action === "enable") {
@@ -2288,36 +2233,46 @@ const RoamingOrcaPet = memo(function RoamingOrcaPet() {
   );
 });
 
+const PLUGIN_POSITIONS_KEY = "t3:floating-plugin-positions-v2";
+
+function loadPluginPositions(): Record<string, { x: number; y: number }> {
+  try {
+    const parsed = JSON.parse(
+      window.localStorage.getItem(PLUGIN_POSITIONS_KEY) ?? "null",
+    ) as Record<string, { x: number; y: number }> | null;
+    if (parsed && typeof parsed === "object") return parsed;
+  } catch {
+    // Ignore storage failures.
+  }
+  return {};
+}
+
+function defaultPosForIndex(idx: number): { x: number; y: number } {
+  const x = typeof window !== "undefined" ? Math.max(24, window.innerWidth - 260) : 900;
+  return { x, y: 64 + idx * 108 };
+}
+
 export const FloatingPluginWidgets = memo(function FloatingPluginWidgets() {
   const { state, busyId, mutate } = useExtensionsState();
-  const [pos, setPos] = useState<{ x: number; y: number }>(() => {
-    try {
-      const saved = window.localStorage.getItem("t3:floating-plugin-pos");
-      if (saved) return JSON.parse(saved) as { x: number; y: number };
-    } catch {
-      // Ignore storage failures.
-    }
-    return {
-      x: Math.max(20, (typeof window !== "undefined" ? window.innerWidth : 1200) - 240),
-      y: 16,
-    };
-  });
-  const dragRef = useRef<{ dx: number; dy: number } | null>(null);
+  const [positions, setPositions] = useState<Record<string, { x: number; y: number }>>(() =>
+    loadPluginPositions(),
+  );
+  const dragRef = useRef<{ id: string; dx: number; dy: number } | null>(null);
 
   useEffect(() => {
     const onMove = (e: PointerEvent) => {
       if (!dragRef.current) return;
-      setPos({
-        x: Math.max(8, Math.min(window.innerWidth - 180, e.clientX - dragRef.current.dx)),
-        y: Math.max(8, Math.min(window.innerHeight - 60, e.clientY - dragRef.current.dy)),
-      });
+      const { id, dx, dy } = dragRef.current;
+      const nextX = Math.max(8, Math.min(window.innerWidth - 230, e.clientX - dx));
+      const nextY = Math.max(8, Math.min(window.innerHeight - 60, e.clientY - dy));
+      setPositions((prev) => ({ ...prev, [id]: { x: nextX, y: nextY } }));
     };
     const onUp = () => {
       if (!dragRef.current) return;
       dragRef.current = null;
-      setPos((cur) => {
+      setPositions((cur) => {
         try {
-          window.localStorage.setItem("t3:floating-plugin-pos", JSON.stringify(cur));
+          window.localStorage.setItem(PLUGIN_POSITIONS_KEY, JSON.stringify(cur));
         } catch {
           // Ignore storage failures.
         }
@@ -2341,77 +2296,68 @@ export const FloatingPluginWidgets = memo(function FloatingPluginWidgets() {
   return (
     <>
       {petEnabled ? <RoamingOrcaPet /> : null}
-      {overlayPlugins.length > 0
-        ? createPortal(
-            <div
-              className="fixed z-[80] flex flex-col gap-1.5 select-none"
-              style={{ left: `${pos.x}px`, top: `${pos.y}px` }}
+      {overlayPlugins.map((plugin, idx) => {
+        const pos = positions[plugin.id] ?? defaultPosForIndex(idx);
+        return createPortal(
+          <div
+            key={plugin.id}
+            className="fixed z-[80] flex min-w-[215px] items-center gap-2 rounded-xl border border-border/80 bg-background/90 px-2.5 py-2 text-xs shadow-lg backdrop-blur-md select-none"
+            style={{ left: `${pos.x}px`, top: `${pos.y}px` }}
+          >
+            <span
+              onPointerDown={(e) => {
+                dragRef.current = { id: plugin.id, dx: e.clientX - pos.x, dy: e.clientY - pos.y };
+              }}
+              className="cursor-grab text-muted-foreground/60 hover:text-muted-foreground active:cursor-grabbing"
+              title="Drag to move independently"
             >
-              {overlayPlugins.map((plugin) => (
-                <div
-                  key={plugin.id}
-                  className="flex min-w-[205px] items-center gap-2 rounded-xl border border-border/80 bg-background/90 px-2.5 py-2 text-xs shadow-lg backdrop-blur-md"
-                >
-                  <span
-                    onPointerDown={(e) => {
-                      dragRef.current = { dx: e.clientX - pos.x, dy: e.clientY - pos.y };
-                    }}
-                    className="cursor-grab text-muted-foreground/60 hover:text-muted-foreground active:cursor-grabbing"
-                    title="Drag to move"
-                  >
-                    <GripHorizontal className="size-3.5" />
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="flex items-center gap-1 truncate font-medium text-foreground">
-                        {plugin.icon === "battery" ? (
-                          <BatteryCharging className="size-3.5 shrink-0 text-success" />
-                        ) : (
-                          <Terminal className="size-3.5 shrink-0" />
-                        )}
-                        {plugin.snapshot!.label}
-                      </span>
-                      <span
-                        className={`font-semibold tabular-nums ${toneClass(plugin.snapshot!.tone)}`}
-                      >
-                        {plugin.snapshot!.value}
-                      </span>
-                    </div>
-                    {plugin.snapshot!.detail ? (
-                      <div className="truncate text-3xs text-muted-foreground">
-                        {plugin.snapshot!.detail}
-                      </div>
-                    ) : null}
-                    {plugin.snapshot!.actions && plugin.snapshot!.actions.length > 0 ? (
-                      <div className="mt-1 flex flex-wrap gap-1">
-                        {plugin.snapshot!.actions.map((action) => (
-                          <button
-                            key={action.id}
-                            type="button"
-                            disabled={busyId === `${plugin.id}:${action.id}`}
-                            onClick={() =>
-                              void mutate(
-                                `/api/extensions/plugins/${plugin.id}/action`,
-                                `${plugin.id}:${action.id}`,
-                                {
-                                  actionId: action.id,
-                                },
-                              )
-                            }
-                            className="rounded border border-border bg-muted/60 px-1.5 py-0.5 text-3xs font-medium text-foreground hover:bg-accent disabled:opacity-50"
-                          >
-                            {action.label}
-                          </button>
-                        ))}
-                      </div>
-                    ) : null}
-                  </div>
+              <GripHorizontal className="size-3.5" />
+            </span>
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center justify-between gap-2">
+                <span className="flex items-center gap-1 truncate font-medium text-foreground">
+                  {plugin.icon === "battery" ? (
+                    <BatteryCharging className="size-3.5 shrink-0 text-success" />
+                  ) : (
+                    <Terminal className="size-3.5 shrink-0" />
+                  )}
+                  {plugin.snapshot!.label}
+                </span>
+                <span className={`font-semibold tabular-nums ${toneClass(plugin.snapshot!.tone)}`}>
+                  {plugin.snapshot!.value}
+                </span>
+              </div>
+              {plugin.snapshot!.detail ? (
+                <div className="truncate text-3xs text-muted-foreground">
+                  {plugin.snapshot!.detail}
                 </div>
-              ))}
-            </div>,
-            document.body,
-          )
-        : null}
+              ) : null}
+              {plugin.snapshot!.actions && plugin.snapshot!.actions.length > 0 ? (
+                <div className="mt-1 flex flex-wrap gap-1">
+                  {plugin.snapshot!.actions.map((action) => (
+                    <button
+                      key={action.id}
+                      type="button"
+                      disabled={busyId === `${plugin.id}:${action.id}`}
+                      onClick={() =>
+                        void mutate(
+                          `/api/extensions/plugins/${plugin.id}/action`,
+                          `${plugin.id}:${action.id}`,
+                          { actionId: action.id },
+                        )
+                      }
+                      className="cursor-pointer rounded border border-border bg-muted/60 px-1.5 py-0.5 text-3xs font-medium text-foreground hover:bg-accent disabled:opacity-50"
+                    >
+                      {action.label}
+                    </button>
+                  ))}
+                </div>
+              ) : null}
+            </div>
+          </div>,
+          document.body,
+        );
+      })}
     </>
   );
 });
@@ -2422,12 +2368,7 @@ export const FloatingPluginWidgets = memo(function FloatingPluginWidgets() {
  */
 export const SidebarBots = memo(function SidebarBots() {
   const { state, busyId, fetchState, mutate } = useExtensionsState();
-  const newThreadContext = useHandleNewThread();
   const navigate = useNavigate();
-  const threadShells = useAtomValue(environmentThreadShells.threadShellsAtom);
-  const threadById = new Map<string, (typeof threadShells)[number]>(
-    threadShells.map((t) => [t.id, t]),
-  );
   const [open, setOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
   const [botCat, setBotCat] = useState("all");
@@ -2548,68 +2489,8 @@ export const SidebarBots = memo(function SidebarBots() {
   };
 
   const startBotChat = async (bot: ExtensionBot) => {
-    // 1. Reuse the bot's existing server thread (bound ID or matching title).
-    const existing = findThreadForBot(bot, threadById, threadShells);
-    if (existing) {
-      if (bot.threadId !== existing.id) {
-        bindBotThread(bot.id, {
-          threadId: existing.id,
-          environmentId: existing.environmentId,
-        });
-      }
-      setOpen(false);
-      void navigate({
-        to: "/$environmentId/$threadId",
-        params: buildThreadRouteParams(scopeThreadRef(existing.environmentId, existing.id)),
-      });
-      return;
-    }
-    // 2. Reuse the bot's draft (or follow it if it was just promoted to a server thread).
-    if (bot.draftId) {
-      const draft = useComposerDraftStore.getState().getDraftSession(bot.draftId as DraftId);
-      if (draft) {
-        if (draft.promotedTo) {
-          bindBotThread(bot.id, {
-            threadId: draft.promotedTo.threadId,
-            draftId: bot.draftId,
-            environmentId: draft.promotedTo.environmentId,
-          });
-          setOpen(false);
-          void navigate({
-            to: "/$environmentId/$threadId",
-            params: buildThreadRouteParams(draft.promotedTo),
-          });
-          return;
-        }
-        setOpen(false);
-        void navigate({
-          to: "/draft/$draftId",
-          params: { draftId: bot.draftId as DraftId },
-        });
-        return;
-      }
-    }
-    // 3. Otherwise create the bot's single dedicated thread and bind it.
-    const projectRef = resolveThreadActionProjectRef({
-      ...newThreadContext,
-      activeThread: newThreadContext.activeThread ?? undefined,
-    });
-    if (!projectRef) {
-      openEditBot(bot);
-      return;
-    }
     setOpen(false);
-    const created = await newThreadContext.handleNewThread(projectRef, {
-      prompt: buildBotPrompt(bot),
-    });
-    if (created) {
-      bindBotThread(bot.id, {
-        threadId: created.threadId,
-        draftId: created.draftId,
-        environmentId: projectRef.environmentId,
-      });
-      void fetchState();
-    }
+    void navigate({ to: "/plugins", search: { bot: bot.id } as never });
   };
 
   const bots = state?.bots ?? [];
@@ -2675,22 +2556,25 @@ export const SidebarBots = memo(function SidebarBots() {
       {!collapsed ? (
         <div className="flex flex-nowrap gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {bots.map((bot) => {
-            const boundThread = findThreadForBot(bot, threadById, threadShells);
-            const working = boundThread ? isThreadWorking(boundThread) : false;
+            const working = bot.status === "working";
             const dotClass = working
               ? "bg-warning animate-pulse"
-              : !bot.enabled
-                ? "bg-muted-foreground/30"
-                : boundThread
-                  ? "bg-success"
-                  : "bg-success/70";
+              : bot.status === "error"
+                ? "bg-error"
+                : !bot.enabled
+                  ? "bg-muted-foreground/30"
+                  : bot.status === "responded"
+                    ? "bg-success"
+                    : "bg-success/75";
             const statusTitle = working
-              ? "Working"
-              : !bot.enabled
-                ? "Paused"
-                : boundThread
-                  ? "Responded"
-                  : "Ready";
+              ? "Working (24/7 Runtime)"
+              : bot.status === "error"
+                ? "Error"
+                : !bot.enabled
+                  ? "Paused"
+                  : bot.status === "responded"
+                    ? "Responded"
+                    : "Ready";
             return (
               <div
                 key={bot.id}
@@ -3064,6 +2948,346 @@ export const SidebarBots = memo(function SidebarBots() {
  * REAL native T3 Code utility page (`/_chat/plugins`) rendered inside `<SidebarInset>`
  * beside the sidebar — NOT a dialog box! Triggered from the bottom sidebar utility icon.
  */
+
+interface BotChatMessage {
+  id: string;
+  role: "user" | "assistant" | "schedule";
+  content: string;
+  model?: string;
+  createdAt: string;
+}
+
+interface BotChatPayload {
+  bot: ExtensionBot;
+  soul: string;
+  memory: string;
+  messages: BotChatMessage[];
+  status: "idle" | "working" | "responded" | "error";
+  lastRunAt: string | null;
+  lastError: string | null;
+  activeModel: string;
+}
+
+const NativeBotChatView = memo(function NativeBotChatView({
+  botId,
+  onBack,
+}: {
+  botId: string;
+  onBack: () => void;
+}) {
+  const [data, setData] = useState<BotChatPayload | null>(null);
+  const [tab, setTab] = useState<"chat" | "soul" | "memory">("chat");
+  const [input, setInput] = useState("");
+  const [sending, setSending] = useState(false);
+  const [soulDraft, setSoulDraft] = useState("");
+  const [memDraft, setMemDraft] = useState("");
+  const [savedMsg, setSavedMsg] = useState<string | null>(null);
+  const bottomRef = useRef<HTMLDivElement | null>(null);
+
+  const loadChat = useCallback(async () => {
+    try {
+      const res = await fetch(`${LOCAL_BOTS_API}/${encodeURIComponent(botId)}/chat`);
+      if (!res.ok) return;
+      const json = (await res.json()) as BotChatPayload;
+      setData(json);
+      setSoulDraft((prev) => (prev ? prev : json.soul));
+      setMemDraft((prev) => (prev ? prev : json.memory));
+    } catch {
+      // Daemon offline.
+    }
+  }, [botId]);
+
+  useEffect(() => {
+    setData(null);
+    setSoulDraft("");
+    setMemDraft("");
+    setTab("chat");
+    void loadChat();
+  }, [loadChat]);
+
+  useEffect(() => {
+    const ms = data?.status === "working" ? 1500 : 5000;
+    const id = window.setInterval(() => {
+      void loadChat();
+    }, ms);
+    return () => window.clearInterval(id);
+  }, [data?.status, loadChat]);
+
+  const msgCount = data?.messages.length ?? 0;
+  useEffect(() => {
+    if (msgCount > 0) bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [msgCount]);
+
+  const sendMessage = async () => {
+    const text = input.trim();
+    if (!text || sending || data?.status === "working") return;
+    setSending(true);
+    setInput("");
+    try {
+      await fetch(`${LOCAL_BOTS_API}/${encodeURIComponent(botId)}/chat`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: text }),
+      });
+      await loadChat();
+      window.dispatchEvent(new Event("t3:extensions-updated"));
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const runNow = async () => {
+    if (data?.status === "working") return;
+    await fetch(`${LOCAL_BOTS_API}/${encodeURIComponent(botId)}/run`, { method: "POST" });
+    await loadChat();
+    window.dispatchEvent(new Event("t3:extensions-updated"));
+  };
+
+  const clearChat = async () => {
+    await fetch(`${LOCAL_BOTS_API}/${encodeURIComponent(botId)}/clear`, { method: "POST" });
+    await loadChat();
+  };
+
+  const saveSoul = async () => {
+    await fetch(`${LOCAL_BOTS_API}/${encodeURIComponent(botId)}/soul`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ content: soulDraft }),
+    });
+    setSavedMsg("Saved SOUL.md");
+    window.setTimeout(() => setSavedMsg(null), 1800);
+    await loadChat();
+  };
+
+  const saveMemory = async () => {
+    await fetch(`${LOCAL_BOTS_API}/${encodeURIComponent(botId)}/memory`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ content: memDraft, append: false }),
+    });
+    setSavedMsg("Saved MEMORY.md");
+    window.setTimeout(() => setSavedMsg(null), 1800);
+    await loadChat();
+  };
+
+  const bot = data?.bot;
+  const working = data?.status === "working";
+
+  return (
+    <SidebarInset className="flex h-dvh flex-col overflow-hidden">
+      <div className="flex h-12 shrink-0 items-center justify-between gap-3 border-b border-border/60 px-4">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <button
+            type="button"
+            onClick={onBack}
+            className="flex cursor-pointer items-center gap-1.5 rounded-md border border-border px-2.5 py-1 text-xs font-medium text-muted-foreground hover:bg-accent hover:text-foreground"
+          >
+            <ArrowLeft className="size-3.5" />
+            Back
+          </button>
+          {bot ? <MascotAvatar avatar={bot.avatar} size="sm" alt={bot.name} /> : null}
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <span className="truncate text-sm font-semibold">{bot?.name ?? botId}</span>
+              <span
+                className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-3xs font-medium ${
+                  working
+                    ? "bg-warning/15 text-warning"
+                    : data?.status === "error"
+                      ? "bg-error/15 text-error"
+                      : "bg-success/15 text-success"
+                }`}
+              >
+                <span
+                  className={`size-1.5 rounded-full ${
+                    working
+                      ? "bg-warning animate-pulse"
+                      : data?.status === "error"
+                        ? "bg-error"
+                        : "bg-success"
+                  }`}
+                />
+                {working ? "Working" : data?.status === "error" ? "Error" : "24/7 Ready"}
+              </span>
+            </div>
+            <div className="truncate text-3xs text-muted-foreground">
+              {data?.activeModel ?? "opencode/deepseek-v4.1-flash-free"} (Free)
+              {bot?.intervalMinutes ? ` · Auto every ${bot.intervalMinutes}m` : ""}
+            </div>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-1.5">
+          {(["chat", "soul", "memory"] as const).map((t) => (
+            <button
+              key={t}
+              type="button"
+              onClick={() => setTab(t)}
+              className={`cursor-pointer rounded-md px-2.5 py-1 text-xs font-medium uppercase ${
+                tab === t
+                  ? "bg-accent text-foreground"
+                  : "text-muted-foreground hover:bg-accent/50 hover:text-foreground"
+              }`}
+            >
+              {t === "chat" ? "Chat" : t === "soul" ? "SOUL.md" : "MEMORY.md"}
+            </button>
+          ))}
+          <button
+            type="button"
+            disabled={working}
+            onClick={() => void runNow()}
+            className="flex cursor-pointer items-center gap-1 rounded-md border border-border px-2.5 py-1 text-xs font-medium text-foreground hover:bg-accent disabled:opacity-50"
+            title="Trigger autonomous routine now"
+          >
+            <Play className="size-3" />
+            Run Now
+          </button>
+          <button
+            type="button"
+            onClick={() => void clearChat()}
+            className="cursor-pointer rounded-md border border-border px-2 py-1 text-xs text-muted-foreground hover:bg-accent hover:text-foreground"
+            title="Clear bot chat"
+          >
+            Clear
+          </button>
+        </div>
+      </div>
+
+      {tab === "chat" ? (
+        <>
+          <div className="scrollbar-gutter-both min-h-0 flex-1 overflow-y-auto px-4 py-4">
+            <div className="mx-auto flex max-w-3xl flex-col gap-3">
+              {bot?.description ? (
+                <div className="rounded-lg border border-border/60 bg-muted/30 px-3.5 py-2.5 text-xs text-muted-foreground">
+                  <div className="font-semibold text-foreground">
+                    {bot.name} (24/7 Autonomous Bot)
+                  </div>
+                  <div className="mt-0.5">{bot.description}</div>
+                  {bot.watches ? <div className="mt-1 text-3xs">Watches: {bot.watches}</div> : null}
+                </div>
+              ) : null}
+
+              {(data?.messages ?? []).map((msg) => (
+                <div
+                  key={msg.id}
+                  className={`flex flex-col gap-1 rounded-xl border px-3.5 py-2.5 text-xs ${
+                    msg.role === "assistant"
+                      ? "border-border/70 bg-card/70 text-foreground"
+                      : msg.role === "schedule"
+                        ? "border-warning/30 bg-warning/5 text-foreground"
+                        : "ml-10 border-primary/30 bg-primary/10 text-foreground"
+                  }`}
+                >
+                  <div className="flex items-center justify-between text-3xs text-muted-foreground">
+                    <span className="font-semibold">
+                      {msg.role === "assistant"
+                        ? (bot?.name ?? "Bot")
+                        : msg.role === "schedule"
+                          ? "Scheduled Routine"
+                          : "You"}
+                    </span>
+                    <span>
+                      {msg.model ? `${msg.model} · ` : ""}
+                      {new Date(msg.createdAt).toLocaleTimeString()}
+                    </span>
+                  </div>
+                  <div className="whitespace-pre-wrap break-words leading-relaxed">
+                    {msg.content}
+                  </div>
+                </div>
+              ))}
+
+              {working ? (
+                <div className="flex items-center gap-2 rounded-xl border border-warning/30 bg-warning/5 px-3.5 py-2.5 text-xs text-warning">
+                  <span className="size-2 rounded-full bg-warning animate-pulse" />
+                  <span>
+                    {bot?.name ?? "Bot"} is running autonomously on {data?.activeModel}...
+                  </span>
+                </div>
+              ) : null}
+              <div ref={bottomRef} />
+            </div>
+          </div>
+
+          <div className="shrink-0 border-t border-border/60 bg-background/80 p-3">
+            <div className="mx-auto flex max-w-3xl items-end gap-2">
+              <textarea
+                value={input}
+                onChange={(e) => setInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.shiftKey) {
+                    e.preventDefault();
+                    void sendMessage();
+                  }
+                }}
+                rows={2}
+                placeholder={`Message ${bot?.name ?? "bot"} (runs 24/7 on free OpenCode model, not a T3 thread)...`}
+                className="min-h-[44px] flex-1 resize-none rounded-xl border border-border bg-card px-3 py-2 text-xs text-foreground outline-none focus:border-primary"
+              />
+              <button
+                type="button"
+                disabled={!input.trim() || sending || working}
+                onClick={() => void sendMessage()}
+                className="flex h-10 cursor-pointer items-center gap-1.5 rounded-xl bg-primary px-3.5 text-xs font-medium text-primary-foreground hover:opacity-90 disabled:opacity-50"
+              >
+                <Send className="size-3.5" />
+                Send
+              </button>
+            </div>
+          </div>
+        </>
+      ) : tab === "soul" ? (
+        <div className="flex min-h-0 flex-1 flex-col gap-3 p-4">
+          <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-2">
+            <div className="flex items-center justify-between text-xs">
+              <span className="font-semibold">SOUL.md (~/.t3/bots/souls/{botId}.md)</span>
+              <div className="flex items-center gap-2">
+                {savedMsg ? <span className="text-success">{savedMsg}</span> : null}
+                <button
+                  type="button"
+                  onClick={() => void saveSoul()}
+                  className="cursor-pointer rounded-md bg-primary px-3 py-1 text-xs font-medium text-primary-foreground"
+                >
+                  Save SOUL.md
+                </button>
+              </div>
+            </div>
+            <textarea
+              value={soulDraft}
+              onChange={(e) => setSoulDraft(e.target.value)}
+              className="min-h-0 flex-1 rounded-xl border border-border bg-card p-3 font-mono text-xs text-foreground outline-none focus:border-primary"
+            />
+          </div>
+        </div>
+      ) : (
+        <div className="flex min-h-0 flex-1 flex-col gap-3 p-4">
+          <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-2">
+            <div className="flex items-center justify-between text-xs">
+              <span className="font-semibold">MEMORY.md (~/.t3/bots/memory/{botId}.md)</span>
+              <div className="flex items-center gap-2">
+                {savedMsg ? <span className="text-success">{savedMsg}</span> : null}
+                <button
+                  type="button"
+                  onClick={() => void saveMemory()}
+                  className="cursor-pointer rounded-md bg-primary px-3 py-1 text-xs font-medium text-primary-foreground"
+                >
+                  Save MEMORY.md
+                </button>
+              </div>
+            </div>
+            <textarea
+              value={memDraft}
+              onChange={(e) => setMemDraft(e.target.value)}
+              placeholder="Persistent long-term memory for this bot..."
+              className="min-h-0 flex-1 rounded-xl border border-border bg-card p-3 font-mono text-xs text-foreground outline-none focus:border-primary"
+            />
+          </div>
+        </div>
+      )}
+    </SidebarInset>
+  );
+});
+
 export const PluginsPage = memo(function PluginsPage() {
   const { state, busyId, fetchState, mutate } = useExtensionsState();
   const [section, setSection] = useState<"plugins" | "templates" | "themes">(() => {
@@ -3082,6 +3306,38 @@ export const PluginsPage = memo(function PluginsPage() {
   const [newPluginName, setNewPluginName] = useState("");
   const navigate = useNavigate();
   const navigateToMainApp = useNavigateToMainApp();
+  const [activeBotId, setActiveBotId] = useState<string | null>(() => {
+    try {
+      const hashQuery = window.location.hash.split("?")[1] ?? "";
+      const params = new URLSearchParams(window.location.search || hashQuery);
+      return params.get("bot");
+    } catch {
+      return null;
+    }
+  });
+  useEffect(() => {
+    const syncUrl = () => {
+      try {
+        const hashQuery = window.location.hash.split("?")[1] ?? "";
+        const params = new URLSearchParams(window.location.search || hashQuery);
+        setActiveBotId(params.get("bot"));
+        const tab = params.get("tab");
+        if (tab === "themes" || tab === "templates" || tab === "plugins") {
+          setSection(tab);
+        }
+      } catch {
+        // Ignore URL errors.
+      }
+    };
+    window.addEventListener("popstate", syncUrl);
+    window.addEventListener("hashchange", syncUrl);
+    const id = window.setInterval(syncUrl, 250);
+    return () => {
+      window.removeEventListener("popstate", syncUrl);
+      window.removeEventListener("hashchange", syncUrl);
+      window.clearInterval(id);
+    };
+  }, []);
   const handleBack = () => {
     if (window.history.length > 1) {
       window.history.back();
@@ -3110,6 +3366,10 @@ export const PluginsPage = memo(function PluginsPage() {
     setNewPluginName("");
     setSection("plugins");
   };
+
+  if (activeBotId) {
+    return <NativeBotChatView botId={activeBotId} onBack={handleBack} />;
+  }
 
   return (
     <SidebarInset className="flex h-dvh flex-col overflow-hidden">
