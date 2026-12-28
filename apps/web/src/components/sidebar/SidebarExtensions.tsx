@@ -823,6 +823,36 @@ function readBotThreadIdSet(): ReadonlySet<string> {
   return ids;
 }
 
+const LOCAL_BOTS_API = "http://127.0.0.1:3775/api/bots";
+const T3OS_BATTERY_API = "http://t3os-1.tail3bf959.ts.net:3774/api/extensions/battery";
+
+/** True if a thread belongs to a bot and should be hidden from normal project lists. */
+export function isBotOwnedThread(
+  thread: { id: string; title?: string | null },
+  botThreadIds: ReadonlySet<string>,
+): boolean {
+  if (botThreadIds.has(thread.id)) return true;
+  const title = (thread.title ?? "").trim();
+  return title.startsWith("You are acting as the bot ") || title.startsWith("[Bot:");
+}
+
+function findThreadForBot<T extends { id: string; title?: string | null }>(
+  bot: ExtensionBot,
+  threadById: ReadonlyMap<string, T>,
+  threadShells: readonly T[],
+): T | undefined {
+  if (bot.threadId) {
+    const direct = threadById.get(bot.threadId);
+    if (direct) return direct;
+  }
+  const needle1 = `You are acting as the bot **${bot.name}**`;
+  const needle2 = `[Bot: ${bot.name}]`;
+  return threadShells.find((t) => {
+    const title = (t.title ?? "").trim();
+    return title.startsWith(needle1) || title.startsWith(needle2);
+  });
+}
+
 /** Reactive set of thread IDs owned by bots, hidden from the normal project list. */
 export function useBotThreadIds(): ReadonlySet<string> {
   const [ids, setIds] = useState<ReadonlySet<string>>(() => readBotThreadIdSet());
@@ -840,7 +870,7 @@ export function useBotThreadIds(): ReadonlySet<string> {
 
 function bindBotThread(
   botId: string,
-  binding: { threadId: string; draftId: string; environmentId: string },
+  binding: { threadId: string; draftId?: string; environmentId: string },
 ): void {
   const data = readLocalExtensions();
   data.bots = data.bots.map((bot) =>
@@ -848,12 +878,17 @@ function bindBotThread(
       ? {
           ...bot,
           threadId: binding.threadId,
-          draftId: binding.draftId,
+          ...(binding.draftId ? { draftId: binding.draftId } : {}),
           environmentId: binding.environmentId,
         }
       : bot,
   );
   writeLocalExtensions(data);
+  void fetch(`${LOCAL_BOTS_API}/${encodeURIComponent(botId)}/bind`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(binding),
+  }).catch(() => {});
 }
 
 function buildLocalState(
@@ -1128,24 +1163,43 @@ function apiUrl(path: string): string {
 }
 
 async function fetchBatterySnapshot(): Promise<PluginWidgetSnapshot | null> {
-  try {
-    const res = await fetch(apiUrl("/api/extensions/battery"));
-    if (!res.ok) return null;
-    return (await res.json()) as PluginWidgetSnapshot;
-  } catch {
-    return null;
+  for (const url of [T3OS_BATTERY_API, apiUrl("/api/extensions/battery")]) {
+    try {
+      const res = await fetch(url);
+      if (!res.ok) continue;
+      const contentType = res.headers.get("content-type") ?? "";
+      if (!contentType.includes("application/json")) continue;
+      return (await res.json()) as PluginWidgetSnapshot;
+    } catch {
+      // Try next endpoint.
+    }
   }
+  return null;
 }
 
 async function runBatteryAction(actionId: string): Promise<void> {
+  for (const url of [`${T3OS_BATTERY_API}/action`, apiUrl("/api/extensions/battery/action")]) {
+    try {
+      const res = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ actionId }),
+      });
+      if (res.ok) return;
+    } catch {
+      // Try next endpoint.
+    }
+  }
+}
+
+async function fetchBotsFromDaemon(): Promise<ExtensionBot[] | null> {
   try {
-    await fetch(apiUrl("/api/extensions/battery/action"), {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ actionId }),
-    });
+    const res = await fetch(LOCAL_BOTS_API);
+    if (!res.ok) return null;
+    const json = (await res.json()) as { bots?: ExtensionBot[] };
+    return Array.isArray(json.bots) ? json.bots : null;
   } catch {
-    // The next poll refreshes the snapshot.
+    return null;
   }
 }
 
@@ -1168,8 +1222,15 @@ function useExtensionsState() {
 
   const publishLocal = useCallback(
     async (data: LocalExtensionsData) => {
-      const battery = await fetchBatterySnapshot();
-      publish(buildLocalState(data, battery));
+      const [battery, daemonBots] = await Promise.all([
+        fetchBatterySnapshot(),
+        fetchBotsFromDaemon(),
+      ]);
+      const merged: LocalExtensionsData = daemonBots ? { ...data, bots: daemonBots } : data;
+      if (daemonBots) {
+        writeLocalExtensions(merged);
+      }
+      publish(buildLocalState(merged, battery));
     },
     [publish],
   );
@@ -1196,7 +1257,7 @@ function useExtensionsState() {
     void fetchState();
     const timer = window.setInterval(() => {
       void fetchState();
-    }, 10000);
+    }, 5000);
     const onUpdated = () => void fetchState();
     window.addEventListener("t3:extensions-updated", onUpdated);
     return () => {
@@ -1234,6 +1295,27 @@ function useExtensionsState() {
           const actionId = (body as { actionId?: unknown } | undefined)?.actionId;
           if (typeof actionId === "string") await runBatteryAction(actionId);
           await publishLocal(readLocalExtensions());
+        } else if (url.startsWith("/api/extensions/bots")) {
+          const suffix = url.slice("/api/extensions/bots".length);
+          let synced = false;
+          try {
+            const init: RequestInit = { method: "POST" };
+            if (body) {
+              init.headers = { "Content-Type": "application/json" };
+              init.body = JSON.stringify(body);
+            }
+            const res = await fetch(`${LOCAL_BOTS_API}${suffix}`, init);
+            if (res.ok) {
+              await publishLocal(readLocalExtensions());
+              synced = true;
+            }
+          } catch {
+            // Fall through to localStorage fallback.
+          }
+          if (!synced) {
+            const next = applyLocalMutation(url, body);
+            await publishLocal(next);
+          }
         } else {
           if (url === "/api/extensions/theme") lastAppliedThemeId = null;
           const next = applyLocalMutation(url, body);
@@ -1504,26 +1586,46 @@ export const SidebarBots = memo(function SidebarBots() {
   };
 
   const startBotChat = async (bot: ExtensionBot) => {
-    // 1. Reuse the bot's existing server thread if it exists.
-    if (bot.threadId) {
-      const existing = threadById.get(bot.threadId);
-      if (existing) {
+    // 1. Reuse the bot's existing server thread (bound ID or matching title).
+    const existing = findThreadForBot(bot, threadById, threadShells);
+    if (existing) {
+      if (bot.threadId !== existing.id) {
+        bindBotThread(bot.id, {
+          threadId: existing.id,
+          environmentId: existing.environmentId,
+        });
+      }
+      setOpen(false);
+      void navigate({
+        to: "/$environmentId/$threadId",
+        params: buildThreadRouteParams(scopeThreadRef(existing.environmentId, existing.id)),
+      });
+      return;
+    }
+    // 2. Reuse the bot's draft (or follow it if it was just promoted to a server thread).
+    if (bot.draftId) {
+      const draft = useComposerDraftStore.getState().getDraftSession(bot.draftId as DraftId);
+      if (draft) {
+        if (draft.promotedTo) {
+          bindBotThread(bot.id, {
+            threadId: draft.promotedTo.threadId,
+            draftId: bot.draftId,
+            environmentId: draft.promotedTo.environmentId,
+          });
+          setOpen(false);
+          void navigate({
+            to: "/$environmentId/$threadId",
+            params: buildThreadRouteParams(draft.promotedTo),
+          });
+          return;
+        }
         setOpen(false);
         void navigate({
-          to: "/$environmentId/$threadId",
-          params: buildThreadRouteParams(scopeThreadRef(existing.environmentId, existing.id)),
+          to: "/draft/$draftId",
+          params: { draftId: bot.draftId as DraftId },
         });
         return;
       }
-    }
-    // 2. Reuse the bot's unsent draft if it still exists.
-    if (bot.draftId && useComposerDraftStore.getState().getDraftSession(bot.draftId as DraftId)) {
-      setOpen(false);
-      void navigate({
-        to: "/draft/$draftId",
-        params: { draftId: bot.draftId as DraftId },
-      });
-      return;
     }
     // 3. Otherwise create the bot's single dedicated thread and bind it.
     const projectRef = resolveThreadActionProjectRef({
@@ -1611,7 +1713,7 @@ export const SidebarBots = memo(function SidebarBots() {
       {!collapsed ? (
         <div className="flex flex-nowrap gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {bots.map((bot) => {
-            const boundThread = bot.threadId ? threadById.get(bot.threadId) : undefined;
+            const boundThread = findThreadForBot(bot, threadById, threadShells);
             const working = boundThread ? isThreadWorking(boundThread) : false;
             const dotClass = working
               ? "bg-warning animate-pulse"

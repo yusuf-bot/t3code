@@ -260,7 +260,12 @@ import { blockConfirmationShortcut, isInsideKeybindingCapture } from "../shortcu
 import { Button } from "./ui/button";
 import { SharedTooltipTrigger } from "./ui/shared-tooltip";
 import { SidebarContent, SidebarGroup, useSidebarMobile } from "./ui/sidebar";
-import { FloatingPluginWidgets, SidebarBots, useBotThreadIds } from "./sidebar/SidebarExtensions";
+import {
+  FloatingPluginWidgets,
+  SidebarBots,
+  isBotOwnedThread,
+  useBotThreadIds,
+} from "./sidebar/SidebarExtensions";
 import {
   joinableGroups,
   openThreadGroupDialog,
@@ -1240,7 +1245,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const allThreads = useQuietThreadShells(isSearchingThreads);
   const botThreadIds = useBotThreadIds();
   const threads = allThreads.filter(
-    (thread) => !excludedEnvironmentIds.has(thread.environmentId) && !botThreadIds.has(thread.id),
+    (thread) =>
+      !excludedEnvironmentIds.has(thread.environmentId) && !isBotOwnedThread(thread, botThreadIds),
   );
   const promotingDraftThreadKeys = usePromotingDraftThreadKeys();
   const listedThreads =
