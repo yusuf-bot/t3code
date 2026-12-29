@@ -3035,7 +3035,7 @@ code {
   .t3-chat-wallpaper-art {
     position: absolute;
     inset: 0;
-    background-image: url("/wallpapers/chat-ascii.png");
+    background-image: url("./assets/chat-ascii.png");
     background-size: cover;
     background-position: center center;
     background-repeat: no-repeat;
