@@ -1253,10 +1253,19 @@ export function useBotDraftIds(): ReadonlySet<string> {
   return ids;
 }
 
-const LOCAL_BOTS_API = "http://instance-20250706-1757.tail3bf959.ts.net:3775/api/bots";
+const HOST_BRIDGE_BASE = (() => {
+  if (typeof window !== "undefined") {
+    const { protocol, hostname } = window.location;
+    if ((protocol === "http:" || protocol === "https:") && hostname) {
+      return `${protocol}//${hostname}:3775`;
+    }
+  }
+  return "http://127.0.0.1:3775";
+})();
+const LOCAL_BOTS_API = `${HOST_BRIDGE_BASE}/api/bots`;
 const T3OS_BATTERY_API = "http://t3os-1.tail3bf959.ts.net:3774/api/extensions/battery";
-const HOSTS_TELEMETRY_API = "http://127.0.0.1:3775/api/hosts/telemetry";
-const HOSTS_ACTION_API = "http://127.0.0.1:3775/api/hosts";
+const HOSTS_TELEMETRY_API = `${HOST_BRIDGE_BASE}/api/hosts/telemetry`;
+const HOSTS_ACTION_API = `${HOST_BRIDGE_BASE}/api/hosts`;
 const HOST_ORDER = ["archpc", "t3os-1", "oci-main"] as const;
 type HostName = (typeof HOST_ORDER)[number];
 
