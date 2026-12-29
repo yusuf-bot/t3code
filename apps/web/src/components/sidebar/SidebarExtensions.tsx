@@ -1958,146 +1958,204 @@ let serverExtensionsAvailable: boolean | null = null;
 // Only apply the stored custom theme when it changes so polling never overrides a theme
 // the user picked from T3's own command palette or Settings → Appearance.
 let lastAppliedThemeId: string | null = null;
+let sharedExtensionsState: ExtensionsState | null = null;
+const extensionsListeners = new Set<(next: ExtensionsState) => void>();
+let sharedPollTimer: number | null = null;
+let sharedInFlightFetch: Promise<void> | null = null;
+let sharedVisibilityAttached = false;
+
+function getInitialSharedExtensionsState(): ExtensionsState {
+  if (!sharedExtensionsState) {
+    sharedExtensionsState = buildLocalState(readLocalExtensions(), null, null);
+  }
+  return sharedExtensionsState;
+}
+
+function publishSharedExtensionsState(next: ExtensionsState) {
+  sharedExtensionsState = next;
+  applyBuiltinPluginCss(next.plugins);
+  if (next.activeTheme !== lastAppliedThemeId) {
+    lastAppliedThemeId = next.activeTheme;
+    applyThemePreset(next.themePresets.find((t) => t.id === next.activeTheme));
+  }
+  for (const listener of extensionsListeners) {
+    listener(next);
+  }
+}
+
+async function publishSharedLocalExtensions(data: LocalExtensionsData) {
+  const [battery, hostsTelemetry, daemonBots] = await Promise.all([
+    fetchBatterySnapshot(),
+    fetchHostsTelemetry(),
+    fetchBotsFromDaemon(),
+  ]);
+  const merged: LocalExtensionsData = daemonBots ? { ...data, bots: daemonBots } : data;
+  if (daemonBots) {
+    writeLocalExtensions(merged);
+  }
+  publishSharedExtensionsState(buildLocalState(merged, battery, hostsTelemetry));
+}
+
+function fetchSharedExtensionsState(): Promise<void> {
+  if (sharedInFlightFetch) return sharedInFlightFetch;
+  sharedInFlightFetch = (async () => {
+    try {
+      if (serverExtensionsAvailable !== false) {
+        try {
+          const res = await fetch(apiUrl("/api/extensions/state"));
+          if (res.ok) {
+            const data = (await res.json()) as ExtensionsState;
+            serverExtensionsAvailable = true;
+            publishSharedExtensionsState(data);
+            return;
+          }
+          serverExtensionsAvailable = false;
+        } catch {
+          serverExtensionsAvailable = false;
+        }
+      }
+      await publishSharedLocalExtensions(readLocalExtensions());
+    } finally {
+      sharedInFlightFetch = null;
+    }
+  })();
+  return sharedInFlightFetch;
+}
+
+function handleSharedVisibilityChange() {
+  if (document.visibilityState === "visible" && extensionsListeners.size > 0) {
+    void fetchSharedExtensionsState();
+  }
+}
+
+function handleSharedUpdatedEvent() {
+  if (extensionsListeners.size > 0) {
+    void fetchSharedExtensionsState();
+  }
+}
+
+function ensureSharedExtensionsPoller() {
+  if (sharedPollTimer === null) {
+    void fetchSharedExtensionsState();
+    sharedPollTimer = window.setInterval(() => {
+      if (document.hidden) return;
+      void fetchSharedExtensionsState();
+    }, 15000);
+  }
+  if (!sharedVisibilityAttached) {
+    sharedVisibilityAttached = true;
+    document.addEventListener("visibilitychange", handleSharedVisibilityChange);
+    window.addEventListener("t3:extensions-updated", handleSharedUpdatedEvent);
+  }
+}
+
+function maybeStopSharedExtensionsPoller() {
+  if (extensionsListeners.size > 0) return;
+  if (sharedPollTimer !== null) {
+    window.clearInterval(sharedPollTimer);
+    sharedPollTimer = null;
+  }
+  if (sharedVisibilityAttached) {
+    sharedVisibilityAttached = false;
+    document.removeEventListener("visibilitychange", handleSharedVisibilityChange);
+    window.removeEventListener("t3:extensions-updated", handleSharedUpdatedEvent);
+  }
+}
 
 function useExtensionsState() {
   const [state, setState] = useState<ExtensionsState | null>(() =>
-    buildLocalState(readLocalExtensions(), null, null),
+    getInitialSharedExtensionsState(),
   );
   const [busyId, setBusyId] = useState<string | null>(null);
 
-  const publish = useCallback((next: ExtensionsState) => {
-    setState(next);
-    applyBuiltinPluginCss(next.plugins);
-    if (next.activeTheme === lastAppliedThemeId) return;
-    lastAppliedThemeId = next.activeTheme;
-    applyThemePreset(next.themePresets.find((t) => t.id === next.activeTheme));
+  useEffect(() => {
+    const listener = (next: ExtensionsState) => setState(next);
+    extensionsListeners.add(listener);
+    if (sharedExtensionsState) {
+      setState(sharedExtensionsState);
+    }
+    ensureSharedExtensionsPoller();
+    return () => {
+      extensionsListeners.delete(listener);
+      maybeStopSharedExtensionsPoller();
+    };
   }, []);
 
-  const publishLocal = useCallback(
-    async (data: LocalExtensionsData) => {
-      const [battery, hostsTelemetry, daemonBots] = await Promise.all([
-        fetchBatterySnapshot(),
-        fetchHostsTelemetry(),
-        fetchBotsFromDaemon(),
-      ]);
-      const merged: LocalExtensionsData = daemonBots ? { ...data, bots: daemonBots } : data;
-      if (daemonBots) {
-        writeLocalExtensions(merged);
-      }
-      publish(buildLocalState(merged, battery, hostsTelemetry));
-    },
-    [publish],
-  );
+  const fetchState = useCallback(() => fetchSharedExtensionsState(), []);
 
-  const fetchState = useCallback(async () => {
-    if (serverExtensionsAvailable !== false) {
-      try {
-        const res = await fetch(apiUrl("/api/extensions/state"));
-        if (res.ok) {
-          const data = (await res.json()) as ExtensionsState;
-          serverExtensionsAvailable = true;
-          publish(data);
-          return;
+  const mutate = useCallback(async (url: string, key: string, body?: unknown) => {
+    setBusyId(key);
+    try {
+      if (serverExtensionsAvailable !== false) {
+        const init: RequestInit = { method: "POST" };
+        if (body) {
+          init.headers = { "Content-Type": "application/json" };
+          init.body = JSON.stringify(body);
         }
-        serverExtensionsAvailable = false;
-      } catch {
-        serverExtensionsAvailable = false;
+        try {
+          const res = await fetch(apiUrl(url), init);
+          if (res.ok) {
+            const data = (await res.json()) as ExtensionsState;
+            serverExtensionsAvailable = true;
+            publishSharedExtensionsState(data);
+            return;
+          }
+          serverExtensionsAvailable = false;
+        } catch {
+          serverExtensionsAvailable = false;
+        }
       }
-    }
-    await publishLocal(readLocalExtensions());
-  }, [publish, publishLocal]);
-
-  useEffect(() => {
-    void fetchState();
-    const timer = window.setInterval(() => {
-      void fetchState();
-    }, 12000);
-    const onUpdated = () => void fetchState();
-    window.addEventListener("t3:extensions-updated", onUpdated);
-    return () => {
-      window.clearInterval(timer);
-      window.removeEventListener("t3:extensions-updated", onUpdated);
-    };
-  }, [fetchState]);
-
-  const mutate = useCallback(
-    async (url: string, key: string, body?: unknown) => {
-      setBusyId(key);
-      try {
-        if (serverExtensionsAvailable !== false) {
+      // Bundled server has no full extensions API: keep the custom UI functional in local-only mode.
+      if (
+        url === "/api/extensions/battery/action" ||
+        url === "/api/extensions/plugins/t3os-battery/action"
+      ) {
+        const actionId = (body as { actionId?: unknown } | undefined)?.actionId;
+        if (typeof actionId === "string") {
+          if (!handleBuiltinWidgetAction("t3os-battery", actionId)) {
+            await fetch(`${HOSTS_ACTION_API}/t3os-1/action`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ actionId }),
+            }).catch(() => runBatteryAction(actionId));
+          }
+        }
+        await publishSharedLocalExtensions(readLocalExtensions());
+      } else if (url.startsWith("/api/extensions/plugins/") && url.endsWith("/action")) {
+        const pluginId = url.slice("/api/extensions/plugins/".length, -"/action".length);
+        const actionId = (body as { actionId?: unknown } | undefined)?.actionId;
+        if (typeof actionId === "string") handleBuiltinWidgetAction(pluginId, actionId);
+        await publishSharedLocalExtensions(readLocalExtensions());
+      } else if (url.startsWith("/api/extensions/bots")) {
+        const suffix = url.slice("/api/extensions/bots".length);
+        let synced = false;
+        try {
           const init: RequestInit = { method: "POST" };
           if (body) {
             init.headers = { "Content-Type": "application/json" };
             init.body = JSON.stringify(body);
           }
-          try {
-            const res = await fetch(apiUrl(url), init);
-            if (res.ok) {
-              const data = (await res.json()) as ExtensionsState;
-              serverExtensionsAvailable = true;
-              publish(data);
-              window.dispatchEvent(new Event("t3:extensions-updated"));
-              return;
-            }
-            serverExtensionsAvailable = false;
-          } catch {
-            serverExtensionsAvailable = false;
+          const res = await fetch(`${LOCAL_BOTS_API}${suffix}`, init);
+          if (res.ok) {
+            await publishSharedLocalExtensions(readLocalExtensions());
+            synced = true;
           }
+        } catch {
+          // Fall through to localStorage fallback.
         }
-        // Bundled server has no full extensions API: keep the custom UI functional in local-only mode.
-        if (
-          url === "/api/extensions/battery/action" ||
-          url === "/api/extensions/plugins/t3os-battery/action"
-        ) {
-          const actionId = (body as { actionId?: unknown } | undefined)?.actionId;
-          if (typeof actionId === "string") {
-            if (!handleBuiltinWidgetAction("t3os-battery", actionId)) {
-              await fetch(`${HOSTS_ACTION_API}/t3os-1/action`, {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ actionId }),
-              }).catch(() => runBatteryAction(actionId));
-            }
-          }
-          await publishLocal(readLocalExtensions());
-        } else if (url.startsWith("/api/extensions/plugins/") && url.endsWith("/action")) {
-          const pluginId = url.slice("/api/extensions/plugins/".length, -"/action".length);
-          const actionId = (body as { actionId?: unknown } | undefined)?.actionId;
-          if (typeof actionId === "string") handleBuiltinWidgetAction(pluginId, actionId);
-          await publishLocal(readLocalExtensions());
-        } else if (url.startsWith("/api/extensions/bots")) {
-          const suffix = url.slice("/api/extensions/bots".length);
-          let synced = false;
-          try {
-            const init: RequestInit = { method: "POST" };
-            if (body) {
-              init.headers = { "Content-Type": "application/json" };
-              init.body = JSON.stringify(body);
-            }
-            const res = await fetch(`${LOCAL_BOTS_API}${suffix}`, init);
-            if (res.ok) {
-              await publishLocal(readLocalExtensions());
-              synced = true;
-            }
-          } catch {
-            // Fall through to localStorage fallback.
-          }
-          if (!synced) {
-            const next = applyLocalMutation(url, body);
-            await publishLocal(next);
-          }
-        } else {
-          if (url === "/api/extensions/theme") lastAppliedThemeId = null;
+        if (!synced) {
           const next = applyLocalMutation(url, body);
-          await publishLocal(next);
+          await publishSharedLocalExtensions(next);
         }
-        window.dispatchEvent(new Event("t3:extensions-updated"));
-      } finally {
-        setBusyId(null);
+      } else {
+        if (url === "/api/extensions/theme") lastAppliedThemeId = null;
+        const next = applyLocalMutation(url, body);
+        await publishSharedLocalExtensions(next);
       }
-    },
-    [publish, publishLocal],
-  );
+    } finally {
+      setBusyId(null);
+    }
+  }, []);
 
   return { state, busyId, fetchState, mutate };
 }
@@ -2327,6 +2385,7 @@ export const SidebarPetsPane = memo(function SidebarPetsPane() {
   useEffect(() => {
     if (!petEnabled) return;
     const id = window.setInterval(() => {
+      if (document.hidden || window.innerWidth < 768) return;
       setFrame((f) => (f + 1) % 4);
       if (!anyWorking && ballX === null) {
         idleTicksRef.current += 1;
@@ -2367,7 +2426,7 @@ export const SidebarPetsPane = memo(function SidebarPetsPane() {
   if (!petEnabled) return null;
 
   return (
-    <div className="shrink-0 border-t border-sidebar-border/60 bg-sidebar/80 px-2.5 py-1.5 select-none">
+    <div className="shrink-0 border-t border-sidebar-border/60 bg-sidebar/80 px-2.5 py-1.5 select-none max-md:hidden">
       <div className="mb-1 flex items-center justify-between text-3xs text-muted-foreground">
         <span className="font-semibold text-foreground/85">
           Pets ({pets.length}){anyWorking ? " · Working" : sleeping ? " · Napping" : ""}
@@ -2531,7 +2590,7 @@ export const FloatingPluginWidgets = memo(function FloatingPluginWidgets() {
         return createPortal(
           <div
             key={plugin.id}
-            className="fixed z-[80] flex min-w-[215px] items-center gap-2 rounded-xl border border-border/80 bg-background/90 px-2.5 py-2 text-xs shadow-lg backdrop-blur-md select-none"
+            className="fixed z-[80] flex min-w-[215px] items-center gap-2 rounded-xl border border-border/80 bg-background/95 px-2.5 py-2 text-xs shadow-lg select-none max-md:hidden md:bg-background/90 md:backdrop-blur-md"
             style={{ left: `${pos.x}px`, top: `${pos.y}px` }}
           >
             <span
@@ -2865,11 +2924,11 @@ export const SidebarBots = memo(function SidebarBots() {
       {open
         ? createPortal(
             <div
-              className="fixed inset-0 z-[200] flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs"
+              className="fixed inset-0 z-[200] flex items-center justify-center bg-black/60 p-2 sm:p-4 sm:backdrop-blur-xs"
               onClick={() => setOpen(false)}
             >
               <div
-                className="flex max-h-[85vh] w-full max-w-3xl flex-col overflow-hidden rounded-xl border border-border bg-background shadow-2xl"
+                className="flex max-h-[92dvh] w-full max-w-3xl flex-col overflow-hidden rounded-xl border border-border bg-background shadow-2xl sm:max-h-[85vh]"
                 onClick={(e) => e.stopPropagation()}
               >
                 <div className="flex items-center justify-between border-b border-border px-4 py-3">
@@ -3305,12 +3364,12 @@ const NativeBotChatView = memo(function NativeBotChatView({
 
   return (
     <SidebarInset className="flex h-dvh flex-col overflow-hidden">
-      <div className="flex h-12 shrink-0 items-center justify-between gap-3 border-b border-border/60 px-4">
-        <div className="flex min-w-0 items-center gap-2.5">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border/60 px-3 py-2 sm:h-12 sm:flex-nowrap sm:gap-3 sm:px-4 sm:py-0">
+        <div className="flex min-w-0 items-center gap-2 sm:gap-2.5">
           <button
             type="button"
             onClick={onBack}
-            className="flex cursor-pointer items-center gap-1.5 rounded-md border border-border px-2.5 py-1 text-xs font-medium text-muted-foreground hover:bg-accent hover:text-foreground"
+            className="flex min-h-8 cursor-pointer touch-manipulation items-center gap-1.5 rounded-md border border-border px-2.5 py-1 text-xs font-medium text-muted-foreground hover:bg-accent hover:text-foreground sm:min-h-0"
           >
             <ArrowLeft className="size-3.5" />
             Back
@@ -3347,13 +3406,13 @@ const NativeBotChatView = memo(function NativeBotChatView({
           </div>
         </div>
 
-        <div className="flex items-center gap-1.5">
+        <div className="flex w-full items-center gap-1.5 overflow-x-auto sm:w-auto sm:overflow-visible">
           {(["chat", "soul", "memory"] as const).map((t) => (
             <button
               key={t}
               type="button"
               onClick={() => setTab(t)}
-              className={`cursor-pointer rounded-md px-2.5 py-1 text-xs font-medium uppercase ${
+              className={`shrink-0 cursor-pointer touch-manipulation rounded-md px-2.5 py-1.5 text-xs font-medium uppercase sm:py-1 ${
                 tab === t
                   ? "bg-accent text-foreground"
                   : "text-muted-foreground hover:bg-accent/50 hover:text-foreground"
@@ -3385,7 +3444,7 @@ const NativeBotChatView = memo(function NativeBotChatView({
 
       {tab === "chat" ? (
         <>
-          <div className="scrollbar-gutter-both min-h-0 flex-1 overflow-y-auto px-5 py-6">
+          <div className="scrollbar-gutter-both min-h-0 flex-1 overflow-y-auto px-3 py-4 sm:px-5 sm:py-6">
             <div className="mx-auto flex max-w-3xl flex-col gap-6">
               {(data?.messages ?? []).length === 0 && bot ? (
                 <div className="my-8 flex flex-col items-center gap-2 text-center">
@@ -3458,7 +3517,10 @@ const NativeBotChatView = memo(function NativeBotChatView({
             </div>
           </div>
 
-          <div className="shrink-0 px-4 pb-4 pt-2">
+          <div
+            className="shrink-0 px-3 pt-2 sm:px-4"
+            style={{ paddingBottom: "max(0.75rem, env(safe-area-inset-bottom))" }}
+          >
             <div className="mx-auto max-w-3xl rounded-2xl border border-border/80 bg-card p-2.5 shadow-xs focus-within:border-primary/50">
               <textarea
                 value={input}
@@ -3471,17 +3533,17 @@ const NativeBotChatView = memo(function NativeBotChatView({
                 }}
                 rows={2}
                 placeholder={`Ask ${bot?.name ?? "bot"} anything...`}
-                className="min-h-[42px] w-full resize-none bg-transparent px-2 py-1 text-sm text-foreground outline-none placeholder:text-muted-foreground"
+                className="min-h-[42px] w-full resize-none bg-transparent px-2 py-1 text-base text-foreground outline-none placeholder:text-muted-foreground sm:text-sm"
               />
-              <div className="mt-1 flex items-center justify-between px-1">
-                <span className="text-3xs text-muted-foreground">
+              <div className="mt-1 flex items-center justify-between gap-2 px-1">
+                <span className="truncate text-3xs text-muted-foreground">
                   {data?.activeModel ?? "opencode-go/iceman-contributor-free"} · 24/7 VPS
                 </span>
                 <button
                   type="button"
                   disabled={!input.trim() || sending || working}
                   onClick={() => void sendMessage()}
-                  className="flex size-7 cursor-pointer items-center justify-center rounded-full bg-foreground text-background transition-opacity hover:opacity-90 disabled:opacity-30"
+                  className="flex size-9 shrink-0 cursor-pointer touch-manipulation items-center justify-center rounded-full bg-foreground text-background transition-opacity hover:opacity-90 disabled:opacity-30 sm:size-7"
                   title="Send"
                 >
                   <ArrowUp className="size-4" />
@@ -3650,10 +3712,10 @@ export const PluginsPage = memo(function PluginsPage() {
         </button>
       </div>
 
-      <div className="flex min-h-0 flex-1 overflow-hidden">
-        {/* Second sidebar next to the main sidebar */}
-        <nav className="w-52 shrink-0 overflow-y-auto border-r border-border/60 p-2.5">
-          <div className="flex flex-col gap-0.5">
+      <div className="flex min-h-0 flex-1 flex-col overflow-hidden md:flex-row">
+        {/* Second sidebar on desktop, compact horizontal tab bar on mobile */}
+        <nav className="shrink-0 overflow-x-auto border-b border-border/60 p-2 md:w-52 md:overflow-y-auto md:border-b-0 md:border-r md:p-2.5">
+          <div className="flex flex-row gap-1 md:flex-col md:gap-0.5">
             {(
               [
                 { id: "plugins", label: `Installed (${state?.plugins.length ?? 0})`, icon: Puzzle },
@@ -3669,7 +3731,7 @@ export const PluginsPage = memo(function PluginsPage() {
                 key={item.id}
                 type="button"
                 onClick={() => setSection(item.id)}
-                className={`flex items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-xs font-medium ${
+                className={`flex shrink-0 cursor-pointer touch-manipulation items-center gap-2 whitespace-nowrap rounded-md px-2.5 py-1.5 text-left text-xs font-medium ${
                   section === item.id
                     ? "bg-accent text-foreground"
                     : "text-muted-foreground hover:bg-accent/50 hover:text-foreground"
@@ -3682,10 +3744,10 @@ export const PluginsPage = memo(function PluginsPage() {
           </div>
           {section === "plugins" ? (
             <>
-              <div className="mb-1 mt-4 px-2 text-3xs font-semibold uppercase tracking-wider text-muted-foreground">
+              <div className="mb-1 mt-4 hidden px-2 text-3xs font-semibold uppercase tracking-wider text-muted-foreground md:block">
                 Categories
               </div>
-              <div className="flex flex-col gap-0.5">
+              <div className="mt-1.5 flex flex-row gap-1 overflow-x-auto md:mt-0 md:flex-col md:gap-0.5">
                 {(state?.pluginCategories ?? []).map((cat) => {
                   const Icon = CATEGORY_ICONS[cat.id] ?? Puzzle;
                   return (
@@ -3693,7 +3755,7 @@ export const PluginsPage = memo(function PluginsPage() {
                       key={cat.id}
                       type="button"
                       onClick={() => setPluginCat(cat.id)}
-                      className={`flex items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-xs ${
+                      className={`flex shrink-0 cursor-pointer touch-manipulation items-center gap-2 whitespace-nowrap rounded-md px-2.5 py-1.5 text-left text-xs ${
                         pluginCat === cat.id
                           ? "bg-accent font-medium text-foreground"
                           : "text-muted-foreground hover:bg-accent/50 hover:text-foreground"
