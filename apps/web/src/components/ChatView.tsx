@@ -4195,7 +4195,9 @@ export default function ChatView(props: ChatViewProps) {
       {embedded ? null : (
         <DeviceSetupDialogHost threadKey={activeThreadKey} threadRef={activeThreadRef} />
       )}
-      {rightPanelControlsAtRoot && !embedded ? panelLayoutControls : null}
+      {rightPanelControlsAtRoot && !embedded ? (
+        <div className="hidden md:contents">{panelLayoutControls}</div>
+      ) : null}
       <div
         className={cn(
           "flex min-h-0 min-w-0 flex-col overflow-x-hidden",
@@ -4234,7 +4236,9 @@ export default function ChatView(props: ChatViewProps) {
                 className="pointer-events-none fixed top-[var(--workspace-controls-top)] right-[var(--workspace-controls-right)] h-[var(--workspace-topbar-height)] w-28 [-webkit-app-region:no-drag]"
               />
             ) : null}
-            {!rightPanelControlsAtRoot && !rightPanelControlsInPanel ? panelLayoutControls : null}
+            {!rightPanelControlsAtRoot && !rightPanelControlsInPanel ? (
+              <div className="hidden md:contents">{panelLayoutControls}</div>
+            ) : null}
             {inlineRightPanelOwnsTitleBar ? threadPanelHeaderControl : null}
             <ChatHeader
               activeThreadEnvironmentId={activeThread.environmentId}

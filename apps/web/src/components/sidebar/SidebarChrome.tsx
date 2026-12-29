@@ -431,16 +431,16 @@ export const SidebarLeftRail = memo(function SidebarLeftRail() {
 
   const railBtn = (active: boolean) =>
     cn(
-      "relative flex size-8 cursor-pointer items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-sidebar-row-hover hover:text-foreground [&>svg]:size-4",
+      "relative flex size-10 cursor-pointer touch-manipulation items-center justify-center rounded-xl text-muted-foreground transition-colors hover:bg-sidebar-row-hover hover:text-foreground md:size-8 md:rounded-lg [&>svg]:size-4.5 md:[&>svg]:size-4",
       active && "bg-sidebar-row-active text-foreground shadow-2xs",
     );
 
   return (
     <aside
       aria-label="Workspace navigation"
-      className="flex w-11 shrink-0 flex-col items-center border-r border-sidebar-border/60 py-2 select-none"
+      className="flex h-14 w-full shrink-0 flex-row items-center justify-around border-t border-sidebar-border/60 bg-sidebar/95 px-2 select-none md:h-auto md:w-11 md:flex-col md:justify-start md:border-r md:border-t-0 md:bg-transparent md:px-0 md:py-2"
     >
-      <div className="flex flex-col items-center gap-1">
+      <div className="flex flex-row items-center gap-1 md:flex-col">
         <button
           type="button"
           className={railBtn(isThreads)}
@@ -543,7 +543,7 @@ export const SidebarLeftRail = memo(function SidebarLeftRail() {
       </div>
 
       {/* Bottom of slim rail: Upgrade/Update arrow directly ABOVE Settings */}
-      <div className="mt-auto flex flex-col items-center gap-1.5 pt-2">
+      <div className="flex flex-row items-center gap-1 md:mt-auto md:flex-col md:gap-1.5 md:pt-2">
         <SidebarThreadUndoNotice />
         <SidebarHostPressureWarning />
         <SidebarUpdatePill />
