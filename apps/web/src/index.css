@@ -3007,3 +3007,68 @@ code {
 .messages-timeline-scroll:focus-visible {
   outline: none;
 }
+
+/* Desktop/laptop-only ASCII chat wallpaper: sharp on both outer sides, smoothly blurred behind the center chat column. */
+.t3-chat-wallpaper {
+  display: none;
+}
+
+@media (min-width: 768px) {
+  [data-t3-chat-wallpaper-host] {
+    isolation: isolate;
+  }
+
+  [data-t3-chat-wallpaper-host] > :not(.t3-chat-wallpaper) {
+    position: relative;
+    z-index: 1;
+  }
+
+  .t3-chat-wallpaper {
+    display: block;
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+    overflow: hidden;
+  }
+
+  .t3-chat-wallpaper-art {
+    position: absolute;
+    inset: 0;
+    background-image: url("/wallpapers/chat-ascii.png");
+    background-size: cover;
+    background-position: center center;
+    background-repeat: no-repeat;
+    opacity: 0.44;
+  }
+
+  .t3-chat-wallpaper-focus-mask {
+    position: absolute;
+    inset: 0;
+    background: color-mix(in srgb, var(--background) 78%, transparent);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    mask-image: linear-gradient(
+      90deg,
+      transparent 0%,
+      transparent 11%,
+      rgba(0, 0, 0, 0.45) 19%,
+      #000 27%,
+      #000 73%,
+      rgba(0, 0, 0, 0.45) 81%,
+      transparent 89%,
+      transparent 100%
+    );
+    -webkit-mask-image: linear-gradient(
+      90deg,
+      transparent 0%,
+      transparent 11%,
+      rgba(0, 0, 0, 0.45) 19%,
+      #000 27%,
+      #000 73%,
+      rgba(0, 0, 0, 0.45) 81%,
+      transparent 89%,
+      transparent 100%
+    );
+  }
+}

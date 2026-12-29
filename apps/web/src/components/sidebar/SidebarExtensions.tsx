@@ -3443,7 +3443,14 @@ const NativeBotChatView = memo(function NativeBotChatView({
       </div>
 
       {tab === "chat" ? (
-        <>
+        <div
+          data-t3-chat-wallpaper-host=""
+          className="relative flex min-h-0 flex-1 flex-col overflow-hidden bg-background"
+        >
+          <div className="t3-chat-wallpaper" aria-hidden="true">
+            <div className="t3-chat-wallpaper-art" />
+            <div className="t3-chat-wallpaper-focus-mask" />
+          </div>
           <div className="scrollbar-gutter-both min-h-0 flex-1 overflow-y-auto px-3 py-4 sm:px-5 sm:py-6">
             <div className="mx-auto flex max-w-3xl flex-col gap-6">
               {(data?.messages ?? []).length === 0 && bot ? (
@@ -3551,7 +3558,7 @@ const NativeBotChatView = memo(function NativeBotChatView({
               </div>
             </div>
           </div>
-        </>
+        </div>
       ) : tab === "soul" ? (
         <div className="flex min-h-0 flex-1 flex-col gap-3 p-4">
           <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-2">

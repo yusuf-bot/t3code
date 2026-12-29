@@ -4312,8 +4312,13 @@ export default function ChatView(props: ChatViewProps) {
                 if (!event.isPrimary || event.button !== 0) return;
                 lockSelectionDuringTimelineDrag(composerOverlayElement, view);
               }}
+              data-t3-chat-wallpaper-host=""
               className="relative flex min-h-0 flex-1 flex-col bg-background"
             >
+              <div className="t3-chat-wallpaper" aria-hidden="true">
+                <div className="t3-chat-wallpaper-art" />
+                <div className="t3-chat-wallpaper-focus-mask" />
+              </div>
               <ThreadWorkspaceMutationIdProvider workspace={threadWorkspace}>
                 <ThreadTimeline
                   turnNavigationRef={turnNavigationRef}
