@@ -1,8 +1,11 @@
 /* oxlint-disable t3code/no-untranslated-copy, t3code/no-native-title-tooltip -- Mobile home view uses concise English labels. */
 import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
+import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import { useNavigate } from "@tanstack/react-router";
 import {
   BarChart2Icon,
+  ChevronDownIcon,
+  ChevronRightIcon,
   LaptopIcon,
   ListFilterIcon,
   MessageSquareIcon,
@@ -53,6 +56,17 @@ function projectInitials(name: string | undefined): string | null {
   return cleaned.slice(0, 2).toUpperCase();
 }
 
+function isThreadActivelyWorking(thread: EnvironmentThreadShell): boolean {
+  const st = thread.runtime?.status;
+  return (
+    st === "running" ||
+    st === "starting" ||
+    st === "preparing" ||
+    st === "queued" ||
+    st === "waiting"
+  );
+}
+
 export function MobileHomeView() {
   const navigate = useNavigate();
   const threads = useVisibleThreadShells();
@@ -65,6 +79,7 @@ export function MobileHomeView() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [envFilter, setEnvFilter] = useState<string>("all");
+  const [settledExpanded, setSettledExpanded] = useState(false);
 
   const envLabelMap = new Map<string, string>();
   for (const env of environments) {
@@ -78,6 +93,9 @@ export function MobileHomeView() {
   }
 
   const envIdSet = new Set<string>();
+  for (const env of environments) {
+    envIdSet.add(env.environmentId);
+  }
   for (const thread of threads) {
     envIdSet.add(thread.environmentId);
   }
@@ -102,6 +120,14 @@ export function MobileHomeView() {
       (a, b) => Date.parse(b.updatedAt || b.createdAt) - Date.parse(a.updatedAt || a.createdAt),
     );
 
+  const workingThreads = filteredThreads.filter((thread) => isThreadActivelyWorking(thread));
+  const settledThreads = filteredThreads.filter(
+    (thread) => !isThreadActivelyWorking(thread) && thread.settledAt != null,
+  );
+  const activeThreads = filteredThreads.filter(
+    (thread) => !isThreadActivelyWorking(thread) && thread.settledAt == null,
+  );
+
   const homeProject = pickHomeProject({
     projects,
     threads,
@@ -122,9 +148,58 @@ export function MobileHomeView() {
     void handleNewThread(readNewThreadProjectRef(projectRef));
   };
 
+  const renderThreadRow = (thread: EnvironmentThreadShell, working: boolean) => {
+    const envName = envLabelMap.get(thread.environmentId) ?? "local";
+    const projName = projectMap.get(`${thread.environmentId}:${thread.projectId}`);
+    const initials = projectInitials(projName);
+    const isRemote = envName.includes("instance") || envName.includes("t3os");
+    const age = formatShortAge(thread.updatedAt || thread.createdAt);
+
+    return (
+      <button
+        key={`${thread.environmentId}:${thread.id}`}
+        type="button"
+        onClick={() => {
+          const ref = scopeThreadRef(thread.environmentId, thread.id);
+          void navigate({
+            to: "/$environmentId/$threadId",
+            params: buildThreadRouteParams(ref),
+          });
+        }}
+        className="flex w-full cursor-pointer touch-manipulation items-start gap-3 px-4 py-3.5 text-left transition-colors active:bg-accent/60"
+      >
+        <div className="relative mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-md bg-accent/80 text-xs font-semibold text-foreground">
+          {initials ? initials : <MessageSquareIcon className="size-4 text-muted-foreground" />}
+          {working ? (
+            <span className="absolute -right-0.5 -top-0.5 size-2.5 animate-pulse rounded-full bg-warning ring-2 ring-card" />
+          ) : null}
+        </div>
+
+        <div className="min-w-0 flex-1">
+          <div className="line-clamp-2 text-base font-medium leading-snug text-foreground">
+            {thread.title || "Untitled thread"}
+          </div>
+          <div className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
+            {isRemote ? (
+              <ServerIcon className="size-3.5 shrink-0" />
+            ) : (
+              <LaptopIcon className="size-3.5 shrink-0" />
+            )}
+            <span className="truncate">{envName}</span>
+            {working ? <span className="font-medium text-warning">· Working</span> : null}
+          </div>
+        </div>
+
+        <div className="flex shrink-0 flex-col items-end gap-1.5 pt-0.5">
+          <span className="text-xs text-muted-foreground">{age}</span>
+        </div>
+      </button>
+    );
+  };
+
   return (
     <SidebarInset className="relative flex h-dvh flex-col overflow-hidden">
-      {/* Top Bar: T3 Code + Search + Filter (matching T3 Code Mobile) */}
+      {/* Top Bar: T3 Code + Search + Filter */}
       <header className="flex h-14 shrink-0 items-center justify-between px-4">
         <div className="flex items-baseline gap-1.5 text-xl tracking-tight select-none">
           <span className="font-bold text-foreground">T3</span>
@@ -169,84 +244,103 @@ export function MobileHomeView() {
         </div>
       ) : null}
 
-      {envFilter !== "all" ? (
-        <div className="flex shrink-0 items-center justify-between px-4 pb-2 text-xs text-muted-foreground">
-          <span>Filtered: {envLabelMap.get(envFilter) ?? envFilter}</span>
+      {/* Machine / Environment Pills */}
+      <div className="flex shrink-0 items-center gap-1.5 overflow-x-auto px-3 pb-2">
+        {envChoices.map((id) => {
+          const active = envFilter === id;
+          const label = id === "all" ? "All" : (envLabelMap.get(id) ?? id.slice(0, 8));
+          const isOnline = id === "all" || connectedIds.includes(id as never);
+          return (
+            <button
+              key={id}
+              type="button"
+              onClick={() => setEnvFilter(id)}
+              className={`flex shrink-0 cursor-pointer touch-manipulation items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium ${
+                active
+                  ? "border-primary bg-primary/15 text-foreground"
+                  : "border-border/60 bg-card/50 text-muted-foreground"
+              }`}
+            >
+              {id !== "all" ? (
+                <span
+                  className={`size-1.5 rounded-full ${isOnline ? "bg-success" : "bg-muted-foreground/50"}`}
+                />
+              ) : null}
+              <span>{label}</span>
+            </button>
+          );
+        })}
+        {envChoices.length <= 2 ? (
           <button
             type="button"
-            onClick={() => setEnvFilter("all")}
-            className="cursor-pointer font-medium text-primary"
+            onClick={() => void navigate({ to: "/settings" })}
+            className="shrink-0 cursor-pointer touch-manipulation rounded-full border border-dashed border-border/70 px-3 py-1 text-xs text-muted-foreground"
           >
-            Clear
+            + Link envs
           </button>
-        </div>
-      ) : null}
+        ) : null}
+      </div>
 
-      {/* Scrollable Home Content: Bots strip + Rounded Thread List Card */}
+      {/* Scrollable Home Content: Bots strip + Working + Active + Settled */}
       <div className="scrollbar-gutter-both min-h-0 flex-1 overflow-y-auto px-3 pb-28">
         <div className="mb-3 rounded-2xl border border-border/40 bg-card/40">
           <SidebarBots />
         </div>
 
+        {workingThreads.length > 0 ? (
+          <div className="mb-3">
+            <div className="mb-1.5 flex items-center gap-2 px-1 text-xs font-semibold uppercase tracking-wider text-warning">
+              <span className="size-2 animate-pulse rounded-full bg-warning" />
+              Working ({workingThreads.length})
+            </div>
+            <div className="divide-y divide-border/30 overflow-hidden rounded-2xl border border-warning/30 bg-card/50">
+              {workingThreads.map((thread) => renderThreadRow(thread, true))}
+            </div>
+          </div>
+        ) : null}
+
         <div className="divide-y divide-border/30 overflow-hidden rounded-2xl border border-border/40 bg-card/40">
-          {filteredThreads.length === 0 ? (
+          {activeThreads.length === 0 &&
+          workingThreads.length === 0 &&
+          settledThreads.length === 0 ? (
             <div className="px-4 py-10 text-center text-sm text-muted-foreground">
               No threads found. Tap the compose button to start one.
             </div>
+          ) : activeThreads.length === 0 ? (
+            <div className="px-4 py-5 text-center text-xs text-muted-foreground">
+              All caught up! Expand Settled below to see older threads.
+            </div>
           ) : (
-            filteredThreads.map((thread) => {
-              const envName = envLabelMap.get(thread.environmentId) ?? "local";
-              const projName = projectMap.get(`${thread.environmentId}:${thread.projectId}`);
-              const initials = projectInitials(projName);
-              const isRemote = envName.includes("instance") || envName.includes("t3os");
-              const age = formatShortAge(thread.updatedAt || thread.createdAt);
-
-              return (
-                <button
-                  key={`${thread.environmentId}:${thread.id}`}
-                  type="button"
-                  onClick={() => {
-                    const ref = scopeThreadRef(thread.environmentId, thread.id);
-                    void navigate({
-                      to: "/$environmentId/$threadId",
-                      params: buildThreadRouteParams(ref),
-                    });
-                  }}
-                  className="flex w-full cursor-pointer touch-manipulation items-start gap-3 px-4 py-3.5 text-left transition-colors active:bg-accent/60"
-                >
-                  <div className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-md bg-accent/80 text-xs font-semibold text-foreground">
-                    {initials ? (
-                      initials
-                    ) : (
-                      <MessageSquareIcon className="size-4 text-muted-foreground" />
-                    )}
-                  </div>
-
-                  <div className="min-w-0 flex-1">
-                    <div className="line-clamp-2 text-base font-medium leading-snug text-foreground">
-                      {thread.title || "Untitled thread"}
-                    </div>
-                    <div className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
-                      {isRemote ? (
-                        <ServerIcon className="size-3.5 shrink-0" />
-                      ) : (
-                        <LaptopIcon className="size-3.5 shrink-0" />
-                      )}
-                      <span className="truncate">{envName}</span>
-                    </div>
-                  </div>
-
-                  <div className="flex shrink-0 flex-col items-end gap-1.5 pt-0.5">
-                    <span className="text-xs text-muted-foreground">{age}</span>
-                  </div>
-                </button>
-              );
-            })
+            activeThreads.map((thread) => renderThreadRow(thread, false))
           )}
         </div>
+
+        {settledThreads.length > 0 ? (
+          <div className="mt-3">
+            <button
+              type="button"
+              onClick={() => setSettledExpanded((prev) => !prev)}
+              className="mb-1.5 flex w-full cursor-pointer touch-manipulation items-center justify-between px-1 py-1 text-xs font-semibold uppercase tracking-wider text-muted-foreground"
+            >
+              <span className="flex items-center gap-1.5">
+                {settledExpanded ? (
+                  <ChevronDownIcon className="size-3.5" />
+                ) : (
+                  <ChevronRightIcon className="size-3.5" />
+                )}
+                Settled ({settledThreads.length})
+              </span>
+            </button>
+            {settledExpanded ? (
+              <div className="divide-y divide-border/30 overflow-hidden rounded-2xl border border-border/30 bg-card/30">
+                {settledThreads.map((thread) => renderThreadRow(thread, false))}
+              </div>
+            ) : null}
+          </div>
+        ) : null}
       </div>
 
-      {/* Floating Bottom Pill Dock + New Thread FAB (exact T3 Code Mobile layout) */}
+      {/* Floating Bottom Pill Dock + New Thread FAB */}
       <div
         className="pointer-events-none fixed inset-x-4 bottom-0 z-30 flex items-center justify-between gap-3"
         style={{ paddingBottom: "max(1rem, env(safe-area-inset-bottom))" }}
