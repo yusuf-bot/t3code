@@ -44,8 +44,17 @@ export function isHostedStaticApp(url?: URL): boolean {
     return false;
   }
 
+  const resolved = url ?? new URL(window.location.href);
+  // Treat the Android Fork WebView (T3ForkWeb) and 24/7 static fork proxy (:3776) as multi-environment hosted-static clients.
+  if (
+    resolved.port === "3776" ||
+    (typeof navigator !== "undefined" && navigator.userAgent.includes("T3ForkWeb/"))
+  ) {
+    return true;
+  }
+
   const hostedOrigin = originFromUrl(configuredHostedAppUrl());
-  return hostedOrigin !== null && (url ?? new URL(window.location.href)).origin === hostedOrigin;
+  return hostedOrigin !== null && resolved.origin === hostedOrigin;
 }
 
 export function readHostedPairingRequest(url: URL = new URL(window.location.href)) {
