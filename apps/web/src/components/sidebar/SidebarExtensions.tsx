@@ -1255,7 +1255,10 @@ export function useBotDraftIds(): ReadonlySet<string> {
 
 const HOST_BRIDGE_BASE = (() => {
   if (typeof window !== "undefined") {
-    const { protocol, hostname } = window.location;
+    const { protocol, hostname, port, origin } = window.location;
+    if (port === "3776" && origin) {
+      return origin;
+    }
     if ((protocol === "http:" || protocol === "https:") && hostname) {
       return `${protocol}//${hostname}:3775`;
     }

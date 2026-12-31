@@ -2,6 +2,7 @@
 import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import { useNavigate } from "@tanstack/react-router";
+import { useMessages } from "gt-react";
 import {
   BarChart2Icon,
   ChevronDownIcon,
@@ -28,6 +29,7 @@ import {
   usePrimaryEnvironment,
 } from "../../state/environments";
 import { buildThreadRouteParams } from "../../threadRoutes";
+import { resolveThreadStatusPill } from "../Sidebar.logic";
 import { SidebarBots } from "../sidebar/SidebarExtensions";
 import { SidebarInset } from "../ui/sidebar";
 
@@ -59,6 +61,10 @@ function projectInitials(name: string | undefined): string | null {
 function isThreadActivelyWorking(thread: EnvironmentThreadShell): boolean {
   const st = thread.runtime?.status;
   return (
+    thread.remoteWorking === true ||
+    thread.hasPendingApprovals ||
+    thread.hasPendingUserInput ||
+    thread.pendingSubagentRequest != null ||
     st === "running" ||
     st === "starting" ||
     st === "preparing" ||
@@ -69,6 +75,7 @@ function isThreadActivelyWorking(thread: EnvironmentThreadShell): boolean {
 
 export function MobileHomeView() {
   const navigate = useNavigate();
+  const m = useMessages();
   const threads = useVisibleThreadShells();
   const projects = useProjects();
   const { environments } = useEnvironments();
@@ -148,12 +155,14 @@ export function MobileHomeView() {
     void handleNewThread(readNewThreadProjectRef(projectRef));
   };
 
-  const renderThreadRow = (thread: EnvironmentThreadShell, working: boolean) => {
+  const renderThreadRow = (thread: EnvironmentThreadShell) => {
     const envName = envLabelMap.get(thread.environmentId) ?? "local";
     const projName = projectMap.get(`${thread.environmentId}:${thread.projectId}`);
     const initials = projectInitials(projName);
     const isRemote = envName.includes("instance") || envName.includes("t3os");
     const age = formatShortAge(thread.updatedAt || thread.createdAt);
+    const statusPill = resolveThreadStatusPill({ thread });
+    const statusLabel = statusPill ? m(statusPill.label) : null;
 
     return (
       <button
@@ -170,8 +179,10 @@ export function MobileHomeView() {
       >
         <div className="relative mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-md bg-accent/80 text-xs font-semibold text-foreground">
           {initials ? initials : <MessageSquareIcon className="size-4 text-muted-foreground" />}
-          {working ? (
-            <span className="absolute -right-0.5 -top-0.5 size-2.5 animate-pulse rounded-full bg-warning ring-2 ring-card" />
+          {statusPill ? (
+            <span
+              className={`absolute -right-0.5 -top-0.5 size-2.5 rounded-full ring-2 ring-card ${statusPill.dotClass} ${statusPill.pulse ? "animate-pulse" : ""}`}
+            />
           ) : null}
         </div>
 
@@ -179,14 +190,24 @@ export function MobileHomeView() {
           <div className="line-clamp-2 text-base font-medium leading-snug text-foreground">
             {thread.title || "Untitled thread"}
           </div>
-          <div className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
+          <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-muted-foreground">
             {isRemote ? (
               <ServerIcon className="size-3.5 shrink-0" />
             ) : (
               <LaptopIcon className="size-3.5 shrink-0" />
             )}
             <span className="truncate">{envName}</span>
-            {working ? <span className="font-medium text-warning">· Working</span> : null}
+            {statusPill && statusLabel ? (
+              <span
+                className={`inline-flex items-center gap-1 font-medium ${statusPill.colorClass}`}
+              >
+                <span>·</span>
+                <span
+                  className={`size-1.5 rounded-full ${statusPill.dotClass} ${statusPill.pulse ? "animate-pulse" : ""}`}
+                />
+                <span>{statusLabel}</span>
+              </span>
+            ) : null}
           </div>
         </div>
 
@@ -294,7 +315,7 @@ export function MobileHomeView() {
               Working ({workingThreads.length})
             </div>
             <div className="divide-y divide-border/30 overflow-hidden rounded-2xl border border-warning/30 bg-card/50">
-              {workingThreads.map((thread) => renderThreadRow(thread, true))}
+              {workingThreads.map((thread) => renderThreadRow(thread))}
             </div>
           </div>
         ) : null}
@@ -311,7 +332,7 @@ export function MobileHomeView() {
               All caught up! Expand Settled below to see older threads.
             </div>
           ) : (
-            activeThreads.map((thread) => renderThreadRow(thread, false))
+            activeThreads.map((thread) => renderThreadRow(thread))
           )}
         </div>
 
@@ -333,7 +354,7 @@ export function MobileHomeView() {
             </button>
             {settledExpanded ? (
               <div className="divide-y divide-border/30 overflow-hidden rounded-2xl border border-border/30 bg-card/30">
-                {settledThreads.map((thread) => renderThreadRow(thread, false))}
+                {settledThreads.map((thread) => renderThreadRow(thread))}
               </div>
             ) : null}
           </div>
