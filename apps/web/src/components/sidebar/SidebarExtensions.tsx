@@ -30,6 +30,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
+import { fetchFactoryQuota, getCachedFactoryQuota } from "../../lib/factoryPulse";
 import { memo, useCallback, useEffect, useRef, useState, type ComponentType } from "react";
 import { createPortal } from "react-dom";
 
@@ -1291,6 +1292,7 @@ const DEFAULT_DISABLED_BUILTIN_PLUGINS = [
   "t3os-sysinfo",
   "orca-pet",
   "focus-pomodoro",
+  "openfactory-monitor",
   "css-zen-mode",
   "css-compact-density",
   "css-wide-chat",
@@ -1552,6 +1554,42 @@ function buildLocalState(
           { id: "reset", label: "Reset" },
         ],
       },
+      error: null,
+    },
+    {
+      id: "openfactory-monitor",
+      name: "OpenFactory Monitor",
+      version: "1.0.0",
+      description:
+        "Tracks stalled threads (Gone quiet >5m), 7d token quota burn-down, cache hit ratio, and $0 infinite Go bot savings.",
+      icon: "commands",
+      type: "widget",
+      category: "commands",
+      permissions: [],
+      contentOnly: false,
+      sidebar: true,
+      fingerprint: "builtin",
+      enabled: isEnabled("openfactory-monitor"),
+      needsApproval: false,
+      snapshot: (() => {
+        const q = getCachedFactoryQuota();
+        if (!q) {
+          return {
+            label: "OpenFactory Quota",
+            value: "Syncing...",
+            detail: "7d burn-down · Stall watch active",
+            tone: "neutral" as const,
+            actions: [{ id: "refresh", label: "Refresh" }],
+          };
+        }
+        return {
+          label: "OpenFactory Quota",
+          value: `$${q.week.costUsd.toFixed(2)} · ${q.week.cacheHitPct}% hit`,
+          detail: `$${q.week.cacheSavingsUsd.toFixed(2)} saved · bots $0 ∞ Go`,
+          tone: q.week.costUsd > 25 ? ("warning" as const) : ("ok" as const),
+          actions: [{ id: "refresh", label: "Refresh" }],
+        };
+      })(),
       error: null,
     },
     {
@@ -1991,6 +2029,7 @@ async function publishSharedLocalExtensions(data: LocalExtensionsData) {
     fetchBatterySnapshot(),
     fetchHostsTelemetry(),
     fetchBotsFromDaemon(),
+    fetchFactoryQuota(),
   ]);
   const merged: LocalExtensionsData = daemonBots ? { ...data, bots: daemonBots } : data;
   if (daemonBots) {

@@ -17,10 +17,16 @@ import {
   SquarePenIcon,
   XIcon,
 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { pickHomeProject } from "../../homeDraft";
 import { useNewThreadHandler } from "../../hooks/useHandleNewThread";
+import {
+  classifyFactoryThread,
+  fetchFactoryQuota,
+  isOpenFactoryPluginEnabled,
+  type FactoryQuotaSnapshot,
+} from "../../lib/factoryPulse";
 import { readNewThreadProjectRef } from "../../lib/newThreadProject";
 import { useProjects, useVisibleThreadShells } from "../../state/entities";
 import {
@@ -87,6 +93,22 @@ export function MobileHomeView() {
   const [query, setQuery] = useState("");
   const [envFilter, setEnvFilter] = useState<string>("all");
   const [settledExpanded, setSettledExpanded] = useState(false);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  const [quota, setQuota] = useState<FactoryQuotaSnapshot | null>(null);
+  const factoryPluginOn = isOpenFactoryPluginEnabled();
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- maintains 30s stall clock timer and fetches OpenFactory quota snapshot while mounted
+  useEffect(() => {
+    if (!factoryPluginOn) return;
+    void fetchFactoryQuota().then((snap) => {
+      if (snap) setQuota(snap);
+    });
+    const timer = window.setInterval(() => {
+      if (document.hidden) return;
+      setNowMs(Date.now());
+    }, 30_000);
+    return () => window.clearInterval(timer);
+  }, [factoryPluginOn]);
 
   const envLabelMap = new Map<string, string>();
   for (const env of environments) {
@@ -127,7 +149,14 @@ export function MobileHomeView() {
       (a, b) => Date.parse(b.updatedAt || b.createdAt) - Date.parse(a.updatedAt || a.createdAt),
     );
 
-  const workingThreads = filteredThreads.filter((thread) => isThreadActivelyWorking(thread));
+  const stalledThreads = factoryPluginOn
+    ? filteredThreads.filter((thread) => classifyFactoryThread(thread, nowMs).kind === "quiet")
+    : [];
+  const stalledIds = new Set(stalledThreads.map((t) => `${t.environmentId}:${t.id}`));
+  const workingThreads = filteredThreads.filter(
+    (thread) =>
+      isThreadActivelyWorking(thread) && !stalledIds.has(`${thread.environmentId}:${thread.id}`),
+  );
   const settledThreads = filteredThreads.filter(
     (thread) => !isThreadActivelyWorking(thread) && thread.settledAt != null,
   );
@@ -302,11 +331,44 @@ export function MobileHomeView() {
         ) : null}
       </div>
 
-      {/* Scrollable Home Content: Bots strip + Working + Active + Settled */}
+      {/* Scrollable Home Content: OpenFactory Plugin + Bots + Stalled + Working + Active + Settled */}
       <div className="scrollbar-gutter-both min-h-0 flex-1 overflow-y-auto px-3 pb-28">
+        {factoryPluginOn && quota ? (
+          <button
+            type="button"
+            onClick={() => void navigate({ to: "/usage" })}
+            className="mb-3 flex w-full cursor-pointer touch-manipulation items-center justify-between rounded-2xl border border-border/40 bg-card/50 px-3.5 py-2.5 text-left text-xs"
+          >
+            <div className="min-w-0">
+              <div className="font-semibold text-foreground">
+                OpenFactory · ${quota.week.costUsd.toFixed(2)} (7d) · {quota.week.cacheHitPct}%
+                cache hit
+              </div>
+              <div className="truncate text-3xs text-muted-foreground">
+                ${quota.week.cacheSavingsUsd.toFixed(2)} saved · 24/7 bots $0 ∞ Go
+              </div>
+            </div>
+            <span className="shrink-0 rounded-full bg-success/15 px-2 py-0.5 text-3xs font-medium text-success">
+              Plugin
+            </span>
+          </button>
+        ) : null}
+
         <div className="mb-3 rounded-2xl border border-border/40 bg-card/40">
           <SidebarBots />
         </div>
+
+        {stalledThreads.length > 0 ? (
+          <div className="mb-3">
+            <div className="mb-1.5 flex items-center gap-2 px-1 text-xs font-semibold uppercase tracking-wider text-error">
+              <span className="size-2 rounded-full bg-error" />
+              Gone quiet / Stalled ({stalledThreads.length})
+            </div>
+            <div className="divide-y divide-border/30 overflow-hidden rounded-2xl border border-error/40 bg-card/50">
+              {stalledThreads.map((thread) => renderThreadRow(thread))}
+            </div>
+          </div>
+        ) : null}
 
         {workingThreads.length > 0 ? (
           <div className="mb-3">
