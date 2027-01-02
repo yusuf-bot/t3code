@@ -36,7 +36,7 @@ import { createPortal } from "react-dom";
 
 import { useAtomValue } from "@effect/atom-react";
 import { isThreadWorking } from "@t3tools/client-runtime/state/thread-inbox";
-import { useNavigate } from "@tanstack/react-router";
+import { useLocation, useNavigate } from "@tanstack/react-router";
 import {
   BUILT_IN_THEMES,
   T3_CODE_DARK_THEME_COLORS,
@@ -97,6 +97,7 @@ interface ExtensionBot {
   lastRunAt?: string | null;
   schedule: string;
   plugins: string[];
+  chatColor?: string;
   connectors: string[];
   skills: string[];
   category: string;
@@ -3113,6 +3114,42 @@ export const SidebarBots = memo(function SidebarBots() {
                             </div>
                           </div>
                         ) : null}
+                        <div className="rounded-lg border border-border/70 bg-background/60 p-2.5">
+                          <div className="text-2xs font-semibold text-foreground">
+                            Connectors (claudexploit@gmail.com)
+                          </div>
+                          <div className="mb-2 text-3xs text-muted-foreground">
+                            Pick which live tools and services this 24/7 bot can use.
+                          </div>
+                          <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+                            {BOT_CONNECTOR_CATALOG.map((conn) => {
+                              const active = botConnectors.includes(conn.id);
+                              return (
+                                <button
+                                  key={conn.id}
+                                  type="button"
+                                  onClick={() =>
+                                    setBotConnectors((prev) =>
+                                      prev.includes(conn.id)
+                                        ? prev.filter((item) => item !== conn.id)
+                                        : [...prev, conn.id],
+                                    )
+                                  }
+                                  className={`flex cursor-pointer flex-col items-start rounded-md border px-2 py-1.5 text-left transition-colors ${
+                                    active
+                                      ? "border-primary bg-primary/10 text-foreground"
+                                      : "border-border/60 bg-background text-muted-foreground hover:bg-accent/50"
+                                  }`}
+                                >
+                                  <span className="text-2xs font-medium">{conn.label}</span>
+                                  <span className="text-3xs text-muted-foreground">
+                                    {conn.caption}
+                                  </span>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
                         <textarea
                           value={botSoul}
                           onChange={(e) => setBotSoul(e.target.value)}
@@ -3299,6 +3336,34 @@ interface BotChatPayload {
   activeModel: string;
 }
 
+interface FollowupItem {
+  id: string;
+  botId: string;
+  botName: string;
+  topic: "deadlines" | "replies" | "next_steps" | "ideas";
+  title: string;
+  createdAt: string;
+}
+
+const BOT_CONNECTOR_CATALOG = [
+  {
+    id: "claude-browser",
+    label: "Shared Browser",
+    caption: "claude.openexplorer.xyz (claudexploit@gmail.com)",
+  },
+  {
+    id: "gmail-calendar",
+    label: "Gmail & Calendar",
+    caption: "Inbox & deadlines via claudexploit@gmail.com",
+  },
+  { id: "drive-notes", label: "Drive & Notes", caption: "Google Drive docs & study notes" },
+  { id: "github", label: "GitHub", caption: "PRs, issues & CI digests" },
+  { id: "web-search", label: "Fast Web Search", caption: "Quick live lookups without a tab" },
+  { id: "rss-feeds", label: "RSS & News", caption: "HN, Reddit, YouTube & RSS digests" },
+  { id: "docker-uptime", label: "Docker Uptime", caption: "Watches oci-main deployed apps" },
+  { id: "telegram-discord", label: "Telegram / Discord", caption: "Alerts & messaging bridge" },
+] as const;
+
 const NativeBotChatView = memo(function NativeBotChatView({
   botId,
   onBack,
@@ -3313,7 +3378,27 @@ const NativeBotChatView = memo(function NativeBotChatView({
   const [soulDraft, setSoulDraft] = useState("");
   const [memDraft, setMemDraft] = useState("");
   const [savedMsg, setSavedMsg] = useState<string | null>(null);
+  const [watchBrowser, setWatchBrowser] = useState(false);
+  const [followups, setFollowups] = useState<FollowupItem[]>([]);
   const bottomRef = useRef<HTMLDivElement | null>(null);
+
+  const loadFollowups = useCallback(async () => {
+    try {
+      const res = await fetch(`${LOCAL_BOTS_API}/followups`);
+      if (!res.ok) return;
+      const json = (await res.json()) as { today?: FollowupItem[] };
+      setFollowups(Array.isArray(json.today) ? json.today.slice(0, 3) : []);
+    } catch {
+      // Ignore offline daemon.
+    }
+  }, []);
+
+  const actFollowup = async (id: string, action: "done" | "snooze") => {
+    await fetch(`${LOCAL_BOTS_API}/followups/${encodeURIComponent(id)}/${action}`, {
+      method: "POST",
+    }).catch(() => {});
+    await loadFollowups();
+  };
 
   const loadChat = useCallback(async () => {
     try {
@@ -3334,7 +3419,8 @@ const NativeBotChatView = memo(function NativeBotChatView({
     setMemDraft("");
     setTab("chat");
     void loadChat();
-  }, [loadChat]);
+    void loadFollowups();
+  }, [loadChat, loadFollowups]);
 
   useEffect(() => {
     const ms = data?.status === "working" ? 1500 : 5000;
@@ -3465,9 +3551,22 @@ const NativeBotChatView = memo(function NativeBotChatView({
           ))}
           <button
             type="button"
+            onClick={() => setWatchBrowser((prev) => !prev)}
+            className={`flex shrink-0 cursor-pointer touch-manipulation items-center gap-1 rounded-md border px-2.5 py-1 text-xs font-medium ${
+              watchBrowser
+                ? "border-primary bg-primary/15 text-foreground"
+                : "border-border text-muted-foreground hover:bg-accent hover:text-foreground"
+            }`}
+            title="Watch live claude.openexplorer.xyz browser side-by-side"
+          >
+            <PanelRight className="size-3" />
+            {watchBrowser ? "Hide Browser" : "Watch Browser"}
+          </button>
+          <button
+            type="button"
             disabled={working}
             onClick={() => void runNow()}
-            className="flex cursor-pointer items-center gap-1 rounded-md border border-border px-2.5 py-1 text-xs font-medium text-foreground hover:bg-accent disabled:opacity-50"
+            className="flex shrink-0 cursor-pointer touch-manipulation items-center gap-1 rounded-md border border-border px-2.5 py-1 text-xs font-medium text-foreground hover:bg-accent disabled:opacity-50"
             title="Trigger autonomous routine now"
           >
             <Play className="size-3" />
@@ -3485,121 +3584,200 @@ const NativeBotChatView = memo(function NativeBotChatView({
       </div>
 
       {tab === "chat" ? (
-        <div
-          data-t3-chat-wallpaper-host=""
-          className="relative flex min-h-0 flex-1 flex-col overflow-hidden bg-background"
-        >
-          <div className="t3-chat-wallpaper" aria-hidden="true">
-            <div className="t3-chat-wallpaper-art" />
-            <div className="t3-chat-wallpaper-focus-mask" />
-          </div>
-          <div className="scrollbar-gutter-both min-h-0 flex-1 overflow-y-auto px-3 py-4 sm:px-5 sm:py-6">
-            <div className="mx-auto flex max-w-3xl flex-col gap-6">
-              {(data?.messages ?? []).length === 0 && bot ? (
-                <div className="my-8 flex flex-col items-center gap-2 text-center">
-                  <MascotAvatar avatar={bot.avatar} size="lg" alt={bot.name} />
-                  <div className="text-base font-semibold text-foreground">{bot.name}</div>
-                  {bot.description ? (
-                    <p className="max-w-md text-xs text-muted-foreground">{bot.description}</p>
-                  ) : null}
-                  <div className="mt-1 flex flex-wrap justify-center gap-1.5 text-3xs text-muted-foreground">
-                    <span className="rounded-full border border-border/70 px-2 py-0.5">
-                      24/7 VPS Runtime (oci-main)
-                    </span>
-                    <span className="rounded-full border border-border/70 px-2 py-0.5">
-                      {data?.activeModel ?? "opencode-go/iceman-contributor-free"}
-                    </span>
-                    {bot.intervalMinutes ? (
-                      <span className="rounded-full border border-border/70 px-2 py-0.5">
-                        Auto routine every {bot.intervalMinutes}m
-                      </span>
-                    ) : (
-                      <span className="rounded-full border border-border/70 px-2 py-0.5">
-                        Manual only
-                      </span>
-                    )}
-                  </div>
-                </div>
-              ) : null}
-
-              {(data?.messages ?? []).map((msg) =>
-                msg.role === "assistant" ? (
-                  <div key={msg.id} className="flex flex-col gap-1.5">
-                    <div className="min-w-0 text-sm text-foreground">
-                      <ChatMarkdown text={msg.content} cwd={undefined} />
-                    </div>
-                    <div className="flex items-center gap-2 text-3xs text-muted-foreground">
-                      <span>{bot?.name ?? "Bot"}</span>
-                      {msg.model ? <span>· {msg.model}</span> : null}
-                      <span>· {new Date(msg.createdAt).toLocaleTimeString()}</span>
-                    </div>
-                  </div>
-                ) : (
-                  <div key={msg.id} className="flex justify-end">
-                    <div
-                      className={`max-w-[82%] rounded-2xl px-4 py-2.5 text-sm leading-relaxed ${
-                        msg.role === "schedule"
-                          ? "border border-warning/30 bg-warning/10 text-foreground"
-                          : "bg-accent/70 text-foreground"
-                      }`}
-                    >
-                      {msg.role === "schedule" ? (
-                        <div className="mb-1 text-3xs font-semibold uppercase tracking-wider text-warning">
-                          Scheduled Routine
-                        </div>
-                      ) : null}
-                      <div className="whitespace-pre-wrap break-words">{msg.content}</div>
-                    </div>
-                  </div>
-                ),
-              )}
-
-              {working ? (
-                <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                  <span className="size-2 rounded-full bg-warning animate-pulse" />
-                  <span>
-                    {bot?.name ?? "Bot"} is thinking on {data?.activeModel}...
-                  </span>
-                </div>
-              ) : null}
-              <div ref={bottomRef} />
-            </div>
-          </div>
-
+        <div className="flex min-h-0 flex-1 flex-col overflow-hidden md:flex-row">
           <div
-            className="shrink-0 px-3 pt-2 sm:px-4"
-            style={{ paddingBottom: "max(0.75rem, env(safe-area-inset-bottom))" }}
+            data-t3-chat-wallpaper-host=""
+            className="relative flex min-h-0 flex-1 flex-col overflow-hidden bg-background"
           >
-            <div className="mx-auto max-w-3xl rounded-2xl border border-border/80 bg-card p-2.5 shadow-xs focus-within:border-primary/50">
-              <textarea
-                value={input}
-                onChange={(e) => setInput(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" && !e.shiftKey) {
-                    e.preventDefault();
-                    void sendMessage();
-                  }
-                }}
-                rows={2}
-                placeholder={`Ask ${bot?.name ?? "bot"} anything...`}
-                className="min-h-[42px] w-full resize-none bg-transparent px-2 py-1 text-base text-foreground outline-none placeholder:text-muted-foreground sm:text-sm"
-              />
-              <div className="mt-1 flex items-center justify-between gap-2 px-1">
-                <span className="truncate text-3xs text-muted-foreground">
-                  {data?.activeModel ?? "opencode-go/iceman-contributor-free"} · 24/7 VPS
-                </span>
-                <button
-                  type="button"
-                  disabled={!input.trim() || sending || working}
-                  onClick={() => void sendMessage()}
-                  className="flex size-9 shrink-0 cursor-pointer touch-manipulation items-center justify-center rounded-full bg-foreground text-background transition-opacity hover:opacity-90 disabled:opacity-30 sm:size-7"
-                  title="Send"
-                >
-                  <ArrowUp className="size-4" />
-                </button>
+            {followups.length > 0 ? (
+              <div className="relative z-10 shrink-0 border-b border-border/50 bg-card/60 px-3 py-2 sm:px-5">
+                <div className="mx-auto max-w-3xl">
+                  <div className="mb-1 flex items-center justify-between">
+                    <span className="text-3xs font-semibold uppercase tracking-wider text-foreground/85">
+                      Today Follow-Ups ({followups.length}/3)
+                    </span>
+                    <span className="text-3xs text-muted-foreground">
+                      Gentle check-ins from your bots · 1-tap Done or 4h Snooze
+                    </span>
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    {followups.map((fu) => (
+                      <div
+                        key={fu.id}
+                        className="flex items-center justify-between gap-2 rounded-lg border border-border/60 bg-background/80 px-2.5 py-1.5 text-xs"
+                      >
+                        <span className="min-w-0 truncate text-foreground">
+                          <span className="mr-1.5 rounded bg-accent px-1.5 py-0.5 text-3xs uppercase text-muted-foreground">
+                            {fu.topic}
+                          </span>
+                          {fu.title}
+                        </span>
+                        <div className="flex shrink-0 items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => void actFollowup(fu.id, "done")}
+                            className="cursor-pointer rounded border border-border px-2 py-0.5 text-3xs text-success hover:bg-accent"
+                          >
+                            Done
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void actFollowup(fu.id, "snooze")}
+                            className="cursor-pointer rounded border border-border px-2 py-0.5 text-3xs text-muted-foreground hover:bg-accent"
+                          >
+                            Snooze 4h
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            ) : null}
+            <div className="t3-chat-wallpaper" aria-hidden="true">
+              <div className="t3-chat-wallpaper-art" />
+              <div className="t3-chat-wallpaper-focus-mask" />
+            </div>
+            <div className="scrollbar-gutter-both min-h-0 flex-1 overflow-y-auto px-3 py-4 sm:px-5 sm:py-6">
+              <div className="mx-auto flex max-w-3xl flex-col gap-6">
+                {(data?.messages ?? []).length === 0 && bot ? (
+                  <div className="my-8 flex flex-col items-center gap-2 text-center">
+                    <MascotAvatar avatar={bot.avatar} size="lg" alt={bot.name} />
+                    <div className="text-base font-semibold text-foreground">{bot.name}</div>
+                    {bot.description ? (
+                      <p className="max-w-md text-xs text-muted-foreground">{bot.description}</p>
+                    ) : null}
+                    <div className="mt-1 flex flex-wrap justify-center gap-1.5 text-3xs text-muted-foreground">
+                      <span className="rounded-full border border-border/70 px-2 py-0.5">
+                        24/7 VPS Runtime (oci-main)
+                      </span>
+                      <span className="rounded-full border border-border/70 px-2 py-0.5">
+                        {data?.activeModel ?? "opencode-go/iceman-contributor-free"}
+                      </span>
+                      {bot.intervalMinutes ? (
+                        <span className="rounded-full border border-border/70 px-2 py-0.5">
+                          Auto routine every {bot.intervalMinutes}m
+                        </span>
+                      ) : (
+                        <span className="rounded-full border border-border/70 px-2 py-0.5">
+                          Manual only
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                ) : null}
+
+                {(data?.messages ?? []).map((msg) =>
+                  msg.role === "assistant" ? (
+                    <div
+                      key={msg.id}
+                      className="flex flex-col gap-1.5 rounded-xl border-l-2 bg-card/45 px-3.5 py-2.5"
+                      style={bot?.chatColor ? { borderLeftColor: bot.chatColor } : undefined}
+                    >
+                      <div className="min-w-0 text-sm text-foreground">
+                        <ChatMarkdown text={msg.content} cwd={undefined} />
+                      </div>
+                      <div className="flex items-center gap-2 text-3xs text-muted-foreground">
+                        <span>{bot?.name ?? "Bot"}</span>
+                        {msg.model ? <span>· {msg.model}</span> : null}
+                        <span>· {new Date(msg.createdAt).toLocaleTimeString()}</span>
+                      </div>
+                    </div>
+                  ) : (
+                    <div key={msg.id} className="flex justify-end">
+                      <div
+                        className={`max-w-[82%] rounded-2xl px-4 py-2.5 text-sm leading-relaxed ${
+                          msg.role === "schedule"
+                            ? "border border-warning/30 bg-warning/10 text-foreground"
+                            : "bg-accent/70 text-foreground"
+                        }`}
+                      >
+                        {msg.role === "schedule" ? (
+                          <div className="mb-1 text-3xs font-semibold uppercase tracking-wider text-warning">
+                            Scheduled Routine
+                          </div>
+                        ) : null}
+                        <div className="whitespace-pre-wrap break-words">{msg.content}</div>
+                      </div>
+                    </div>
+                  ),
+                )}
+
+                {working ? (
+                  <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                    <span className="size-2 rounded-full bg-warning animate-pulse" />
+                    <span>
+                      {bot?.name ?? "Bot"} is thinking on {data?.activeModel}...
+                    </span>
+                  </div>
+                ) : null}
+                <div ref={bottomRef} />
+              </div>
+            </div>
+
+            <div
+              className="shrink-0 px-3 pt-2 sm:px-4"
+              style={{ paddingBottom: "max(0.75rem, env(safe-area-inset-bottom))" }}
+            >
+              <div className="mx-auto max-w-3xl rounded-2xl border border-border/80 bg-card p-2.5 shadow-xs focus-within:border-primary/50">
+                <textarea
+                  value={input}
+                  onChange={(e) => setInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && !e.shiftKey) {
+                      e.preventDefault();
+                      void sendMessage();
+                    }
+                  }}
+                  rows={2}
+                  placeholder={`Ask ${bot?.name ?? "bot"} anything...`}
+                  className="min-h-[42px] w-full resize-none bg-transparent px-2 py-1 text-base text-foreground outline-none placeholder:text-muted-foreground sm:text-sm"
+                />
+                <div className="mt-1 flex items-center justify-between gap-2 px-1">
+                  <span className="truncate text-3xs text-muted-foreground">
+                    {data?.activeModel ?? "opencode-go/iceman-contributor-free"} · 24/7 VPS
+                  </span>
+                  <button
+                    type="button"
+                    disabled={!input.trim() || sending || working}
+                    onClick={() => void sendMessage()}
+                    className="flex size-9 shrink-0 cursor-pointer touch-manipulation items-center justify-center rounded-full bg-foreground text-background transition-opacity hover:opacity-90 disabled:opacity-30 sm:size-7"
+                    title="Send"
+                  >
+                    <ArrowUp className="size-4" />
+                  </button>
+                </div>
               </div>
             </div>
           </div>
+          {watchBrowser ? (
+            <div className="flex h-72 shrink-0 flex-col border-t border-border/60 bg-card md:h-auto md:w-[46%] md:border-l md:border-t-0">
+              <div className="flex items-center justify-between border-b border-border/60 px-3 py-1.5">
+                <div className="min-w-0">
+                  <div className="text-xs font-semibold text-foreground">
+                    Shared Browser · claude.openexplorer.xyz
+                  </div>
+                  <div className="truncate text-3xs text-muted-foreground">
+                    Live view (claudexploit@gmail.com) · type 2FA or click Pause anytime
+                  </div>
+                </div>
+                <a
+                  href="https://claude.openexplorer.xyz"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="shrink-0 rounded border border-border px-2 py-0.5 text-3xs text-foreground hover:bg-accent"
+                >
+                  Open Tab
+                </a>
+              </div>
+              <iframe
+                src="https://claude.openexplorer.xyz"
+                sandbox="allow-scripts allow-forms allow-popups"
+                title="Shared Browser (claude.openexplorer.xyz)"
+                className="min-h-0 flex-1 border-0 bg-background"
+              />
+            </div>
+          ) : null}
         </div>
       ) : tab === "soul" ? (
         <div className="flex min-h-0 flex-1 flex-col gap-3 p-4">
@@ -3671,36 +3849,23 @@ export const PluginsPage = memo(function PluginsPage() {
   const [newPluginName, setNewPluginName] = useState("");
   const navigate = useNavigate();
   const navigateToMainApp = useNavigateToMainApp();
-  const [activeBotId, setActiveBotId] = useState<string | null>(() => {
+  const location = useLocation();
+  const locationParams = (() => {
     try {
-      const hashQuery = window.location.hash.split("?")[1] ?? "";
-      const params = new URLSearchParams(window.location.search || hashQuery);
-      return params.get("bot");
+      const searchStr = location.searchStr || "";
+      const hashQuery = location.hash?.split("?")[1] ?? "";
+      return new URLSearchParams(searchStr || hashQuery);
     } catch {
-      return null;
+      return new URLSearchParams();
     }
-  });
+  })();
+  const activeBotId = locationParams.get("bot");
+  const urlTab = locationParams.get("tab");
   useEffect(() => {
-    const syncUrl = () => {
-      try {
-        const hashQuery = window.location.hash.split("?")[1] ?? "";
-        const params = new URLSearchParams(window.location.search || hashQuery);
-        setActiveBotId(params.get("bot"));
-        const tab = params.get("tab");
-        if (tab === "themes" || tab === "templates" || tab === "plugins") {
-          setSection(tab);
-        }
-      } catch {
-        // Ignore URL errors.
-      }
-    };
-    window.addEventListener("popstate", syncUrl);
-    window.addEventListener("hashchange", syncUrl);
-    return () => {
-      window.removeEventListener("popstate", syncUrl);
-      window.removeEventListener("hashchange", syncUrl);
-    };
-  }, []);
+    if (urlTab === "themes" || urlTab === "templates" || urlTab === "plugins") {
+      setSection(urlTab);
+    }
+  }, [urlTab]);
   const handleBack = () => {
     if (window.history.length > 1) {
       window.history.back();

@@ -360,9 +360,14 @@ export function MobileHomeView() {
 
         {stalledThreads.length > 0 ? (
           <div className="mb-3">
-            <div className="mb-1.5 flex items-center gap-2 px-1 text-xs font-semibold uppercase tracking-wider text-error">
-              <span className="size-2 rounded-full bg-error" />
-              Gone quiet / Stalled ({stalledThreads.length})
+            <div className="mb-1 px-1">
+              <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-error">
+                <span className="size-2 rounded-full bg-error" />
+                Gone quiet / Stalled ({stalledThreads.length})
+              </div>
+              <div className="text-3xs text-muted-foreground">
+                No output for &gt;5 min · tap a thread to nudge, stop, or hand off model
+              </div>
             </div>
             <div className="divide-y divide-border/30 overflow-hidden rounded-2xl border border-error/40 bg-card/50">
               {stalledThreads.map((thread) => renderThreadRow(thread))}
